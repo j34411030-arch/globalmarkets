@@ -17,7 +17,6 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static('public'));
 
-/* ---------- EMAIL ---------- */
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
   port: parseInt(process.env.SMTP_PORT),
@@ -51,7 +50,6 @@ function depositEmail(user, dep, status) {
     </div></div>`;
 }
 
-/* ---------- AUTH ---------- */
 const auth = (req, res, next) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
@@ -63,7 +61,6 @@ const requireRole = (...roles) => (req, res, next) => {
   next();
 };
 
-/* ---------- AUTH ROUTES ---------- */
 app.post('/api/register', async (req, res) => {
   const { username, email, password } = req.body;
   const hash = await bcrypt.hash(password, 10);
@@ -93,7 +90,6 @@ app.get('/api/me', auth, async (req, res) => {
   res.json(rows[0]);
 });
 
-/* ---------- ADMIN ---------- */
 app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
   res.json(rows);
@@ -150,7 +146,6 @@ app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin')
   res.json({ totalUsers: users.c, totalDeposits: deps.c, totalDepositVolume: Number(deps.s), pendingDeposits: pendDep.c, totalOrders: ords.c, roles: roles.map(r => ({ name: r.role, count: r.c })), dailyUsers, dailyDeps, topSymbols });
 });
 
-/* ---------- CHAT ---------- */
 app.get('/api/chat', async (req, res) => {
   const since = req.query.since || '1970-01-01';
   const [rows] = await db.execute('SELECT * FROM chats WHERE created_at > ? ORDER BY id ASC LIMIT 200', [since]);
@@ -170,7 +165,6 @@ app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin')
   res.json({ ok: true });
 });
 
-/* ---------- USER ROUTES ---------- */
 app.post('/api/deposit', auth, async (req, res) => {
   const { method, amount, voucher_url } = req.body;
   await db.execute('INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
@@ -196,7 +190,6 @@ app.get('/api/orders', auth, async (req, res) => {
   res.json(rows);
 });
 
-/* ---------- MARKET DATA ---------- */
 app.get('/api/market/crypto', async (req, res) => {
   try {
     const r = await fetch('https://api.binance.com/api/v3/ticker/24hr');
@@ -205,22 +198,26 @@ app.get('/api/market/crypto', async (req, res) => {
     res.json(data.filter(d => pairs.includes(d.symbol)).map(d => ({
       symbol: d.symbol, price: +d.lastPrice, change: +d.priceChangePercent, high: +d.highPrice, low: +d.lowPrice, volume: +d.volume
     })));
-  } catch { res.status(500).json([]); }
+  } catch { res.json([]); }
 });
 app.get('/api/market/forex', async (req, res) => {
   try {
     const r = await fetch('https://api.frankfurter.app/latest?from=USD');
     const data = await r.json();
     const rates = data.rates;
-    const pairs = [{ c:'EURUSD', p: 1/rates.EUR }, { c:'GBPUSD', p: 1/rates.GBP }, { c:'AUDUSD', p: 1/rates.AUD }, { c:'NZDUSD', p: 1/rates.NZD }, { c:'USDCAD', p: rates.CAD }, { c:'USDCHF', p: rates.CHF }, { c:'USDJPY', p: rates.JPY }, { c:'USDHKD', p: rates.HKD || 7.83 }];
+    const pairs = [
+      { c:'EURUSD', p: 1/rates.EUR }, { c:'GBPUSD', p: 1/rates.GBP },
+      { c:'AUDUSD', p: 1/rates.AUD }, { c:'NZDUSD', p: 1/rates.NZD },
+      { c:'USDCAD', p: rates.CAD }, { c:'USDCHF', p: rates.CHF },
+      { c:'USDJPY', p: rates.JPY }, { c:'USDHKD', p: rates.HKD || 7.83 },
+    ];
     res.json(pairs.map(p => ({ ...p, change: (Math.random()-0.5)*0.6, volume: Math.floor(Math.random()*9000) })));
-  } catch { res.status(500).json([]); }
+  } catch { res.json([]); }
 });
 app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, high:3690.04, low:3643.79, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, high:41.80, low:40.90, volume:98400 }]));
 app.get('/api/market/stock', (req, res) => res.json([{ symbol:'AAPL', price:245.12, change:0.34, volume:54000000 }, { symbol:'TSLA', price:340.80, change:-0.52, volume:82000000 }, { symbol:'NVDA', price:138.50, change:1.20, volume:120000000 }]));
 app.get('/api/market/index', (req, res) => res.json([{ symbol:'US500', price:6052.3, change:0.18 }, { symbol:'NAS100', price:21540, change:0.42 }, { symbol:'GER40', price:19250, change:-0.11 }]));
 
-/* ---------- WEBSOCKET ---------- */
 io.use((socket, next) => {
   const token = socket.handshake.auth.token;
   if (!token) return next(new Error('Unauthorized'));
@@ -245,7 +242,6 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => console.log('❌ Disconnected:', socket.user.username));
 });
 
-/* ---------- START SERVER ---------- */
 async function startServer() {
   await initializeDatabase();
   const PORT = process.env.PORT || 3000;

@@ -86,19 +86,58 @@
 <script src="/js/app.js"></script>
 <script src="/js/market.js"></script>
 <script>
-let cat='forex',items=[];
-async function render(){
-  items=await loadMarket(cat);
-  const g=[...items].sort((a,b)=>b.chg-a.chg).slice(0,3),l=[...items].sort((a,b)=>a.chg-b.chg).slice(0,3),v=[...items].sort((a,b)=>b.vol-a.vol).slice(0,3),t=[...items].sort((a,b)=>b.turn-a.turn).slice(0,3);
-  const row=s=>`<div class="crow"><div class="flag">${s.f}</div><div class="nm">${s.c}</div><div class="px">${s.p.toFixed(s.d)}</div><div class="ch ${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${s.chg.toFixed(2)}%</div></div>`;
-  document.getElementById('cards').innerHTML=`<div class="card"><h4>Top Gainers</h4>${g.map(row).join('')}</div><div class="card"><h4>Top Losers</h4>${l.map(row).join('')}</div><div class="card"><h4>Top Volume</h4>${v.map(row).join('')}</div><div class="card"><h4>Top Turnover</h4>${t.map(row).join('')}</div>`;
-  const q=document.getElementById('searchBox').value.toUpperCase();
-  const list=items.filter(s=>s.c.includes(q)).sort((a,b)=>b.chg-a.chg);
-  document.getElementById('rows').innerHTML=list.map(s=>`<tr><td><div class="tname"><div class="flag">${s.f}</div>${s.c}</div></td><td>${s.p.toFixed(s.d)}</td><td class="${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${s.chg.toFixed(2)}%</td><td class="${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${(s.p-s.prev).toFixed(s.d)}</td><td>--</td><td>${s.vol}</td><td><button class="trade-btn" onclick="location.href='/trade.html?sym=${s.c}'">Trade</button></td></tr>`).join('');
+let cat = 'forex', items = [];
+
+async function render() {
+  items = await loadMarket(cat);
+  
+  const g = [...items].sort((a, b) => b.chg - a.chg).slice(0, 3);
+  const l = [...items].sort((a, b) => a.chg - b.chg).slice(0, 3);
+  const v = [...items].sort((a, b) => b.vol - a.vol).slice(0, 3);
+  const t = [...items].sort((a, b) => b.turn - a.turn).slice(0, 3);
+  
+  const row = s => `<div class="crow">
+    <div class="flag">${s.f}</div>
+    <div class="nm">${s.c}</div>
+    <div class="px">${s.p.toFixed(s.d)}</div>
+    <div class="ch ${s.chg >= 0 ? 'up' : 'down'}">${s.chg >= 0 ? '+' : ''}${s.chg.toFixed(2)}%</div>
+  </div>`;
+  
+  document.getElementById('cards').innerHTML = `
+    <div class="card"><h4>Top Gainers</h4>${g.map(row).join('')}</div>
+    <div class="card"><h4>Top Losers</h4>${l.map(row).join('')}</div>
+    <div class="card"><h4>Top Volume</h4>${v.map(row).join('')}</div>
+    <div class="card"><h4>Top Turnover</h4>${t.map(row).join('')}</div>
+  `;
+  
+  const q = document.getElementById('searchBox').value.toUpperCase();
+  const list = items.filter(s => s.c.includes(q)).sort((a, b) => b.chg - a.chg);
+  
+  document.getElementById('rows').innerHTML = list.map(s => `<tr>
+    <td><div class="tname"><div class="flag">${s.f}</div>${s.c}</div></td>
+    <td>${s.p.toFixed(s.d)}</td>
+    <td class="${s.chg >= 0 ? 'up' : 'down'}">${s.chg >= 0 ? '+' : ''}${s.chg.toFixed(3)}%</td>
+    <td class="${s.chg >= 0 ? 'up' : 'down'}">${s.chg >= 0 ? '+' : ''}${(s.p - s.prev).toFixed(s.d)}</td>
+    <td>--</td>
+    <td>${s.vol}</td>
+    <td><button class="trade-btn" onclick="location.href='/trade.html?sym=${s.c}'">Trade</button></td>
+  </tr>`).join('');
 }
-document.querySelectorAll('.cat').forEach(el=>el.onclick=()=>{document.querySelectorAll('.cat').forEach(e=>e.classList.remove('active'));el.classList.add('active');cat=el.dataset.cat;render();});
-document.getElementById('searchBox').oninput=render;
-render();setInterval(render,15000);
+
+document.querySelectorAll('.cat').forEach(el => el.onclick = () => {
+  document.querySelectorAll('.cat').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+  cat = el.dataset.cat;
+  render();
+});
+
+document.getElementById('searchBox').oninput = render;
+
+// Initial render
+render();
+
+// Refresh every 15 seconds
+setInterval(render, 15000);
 </script>
 </body>
 </html>

@@ -199,4 +199,77 @@ tbody td{padding:16px 10px;border-bottom:1px solid #f4f4f4}
 .chat-input-row button:hover{background:#e6c700}
 .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:12px 22px;border-radius:8px;opacity:0;transition:.3s;z-index:99}
 .toast.show{opacity:1}
+/* ---------- HEADER DROPDOWNS ---------- */
+nav { position: relative; }
+nav > a { position: relative; padding: 16px 0; }
+nav > a .dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.12);
+  min-width: 320px;
+  padding: 12px 0;
+  display: none;
+  z-index: 100;
+}
+nav > a:hover .dropdown { display: block; }
+.dropdown-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 20px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.dropdown-item:hover { background: #f9f9f9; }
+.dropdown-item .icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.dropdown-item .text b { display: block; font-size: 14px; color: #222; margin-bottom: 2px; }
+.dropdown-item .text span { font-size: 12px; color: #888; line-height: 1.4; }
+
+/* Icon colors */
+.icon-fx { background: #e8f5e9; color: #2e7d32; }
+.icon-metal { background: #fff3e0; color: #ef6c00; }
+.icon-energy { background: #e3f2fd; color: #1565c0; }
+.icon-stock { background: #fce4ec; color: #c62828; }
+.icon-crypto { background: #fff8e1; color: #f57f17; }
+.icon-index { background: #f3e5f5; color: #7b1fa2; }
+.icon-deposit { background: #e8f5e9; color: #2e7d32; }
+.icon-withdraw { background: #ffebee; color: #c62828; }
+.icon-assets { background: #e3f2fd; color: #1565c0; }
+.icon-orders { background: #fff3e0; color: #ef6c00; }
+
+/* User menu dropdown (already exists, but ensure it works) */
+.user-menu .drop {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.1);
+  min-width: 180px;
+  padding: 8px 0;
+  display: none;
+  z-index: 100;
+  margin-top: 8px;
+}
+.user-menu.open .drop { display: block; }
+.user-menu .drop a {
+  display: block;
+  padding: 10px 16px;
+  color: #333;
+  font-size: 14px;
+}
+.user-menu .drop a:hover { background: #f7f7f7; }
 @media(max-width:1100px){.trade-grid,.assets-layout,.futures-layout,.admin-layout{grid-template-columns:1fr}.ob,.panel{border-left:none;border-top:1px solid #f0f0f0}.cards,.asset-cards,.stat-cards{grid-template-columns:repeat(2,1fr)}.chat-panel{width:calc(100% - 32px);right:16px}}

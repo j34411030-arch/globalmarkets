@@ -1,5 +1,5 @@
-CREATE DATABASE IF NOT EXISTS globalmarkets;
-USE globalmarkets;
+-- NO "CREATE DATABASE" or "USE" statements!
+-- The pool already connects to the correct database via DB_NAME env var.
 
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,

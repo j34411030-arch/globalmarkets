@@ -10,15 +10,34 @@ nav > a{font-size:15px;color:#222;cursor:pointer;padding:16px 0;position:relativ
 nav > a:hover{color:#00a651}
 
 /* Dropdown menus - HIDDEN BY DEFAULT */
-nav > a .dropdown{
-  position:absolute;top:100%;left:0;
-  background:#fff;border-radius:8px;
-  box-shadow:0 4px 20px rgba(0,0,0,.12);
-  min-width:340px;padding:8px 0;
-  display:none !important;
-  z-index:100;margin-top:0;
+nav > a {
+  position: relative;
+  display: inline-block;
 }
-nav > a:hover .dropdown{display:block !important}
+
+nav > a .dropdown{
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.12);
+  min-width: 340px;
+  padding: 8px 0;
+  display: none;
+  z-index: 100;
+  margin-top: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+nav > a:hover .dropdown {
+  display: block;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
 
 .dropdown-item{
   display:flex;align-items:flex-start;gap:12px;

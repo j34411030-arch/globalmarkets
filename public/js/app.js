@@ -2,15 +2,14 @@ const API = '';
 let TOKEN = localStorage.getItem('token') || '';
 let USER = null;
 let socket = null;
+let unread = 0;
 
 try {
   const stored = localStorage.getItem('user');
-  if (stored) {
-    USER = JSON.parse(stored);
-    if (!USER || !USER.id || !USER.username) USER = null;
-  }
+  if (stored) { USER = JSON.parse(stored); if (!USER || !USER.id || !USER.username) USER = null; }
 } catch (e) { USER = null; }
 
+/* ============ HELPERS ============ */
 function api(path, opts = {}) {
   opts.headers = opts.headers || {};
   if (TOKEN) opts.headers['Authorization'] = 'Bearer ' + TOKEN;
@@ -18,10 +17,7 @@ function api(path, opts = {}) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(opts.body);
   }
-  return fetch(API + path, opts).then(r => r.json()).catch(e => {
-    console.error('API error:', path, e);
-    return { error: e.message };
-  });
+  return fetch(API + path, opts).then(r => r.json()).catch(e => ({ error: e.message }));
 }
 
 function toast(m) {
@@ -31,19 +27,55 @@ function toast(m) {
   setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-function requireAuth() {
-  if (!TOKEN || !USER) { location.href = '/login.html'; return false; }
-  return true;
-}
+function requireAuth() { if (!TOKEN || !USER) { location.href = '/login.html'; return false; } return true; }
 function isAdmin() { return USER && ['master_admin','admin','co_admin'].includes(USER.role); }
 function isMaster() { return USER && USER.role === 'master_admin'; }
+function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+/* ============ NAV BUILDER (fixes nested-<a> dropdown bug) ============ */
+const NAV_MENU = {
+  contract: [
+    { href:'/trade.html?cat=forex',  icon:'icon-fx',    glyph:'💲', title:'FX',              desc:'Started the blockchain revolution with scarcity and store of value.' },
+    { href:'/trade.html?cat=metal',  icon:'icon-metal', glyph:'🥇', title:'Precious Metals', desc:'Started the blockchain revolution with scarcity and store of value.' },
+    { href:'/trade.html?cat=oil',    icon:'icon-energy',glyph:'🛢️', title:'Energy',          desc:'High growth potential, the premier destination for capital appreciation.' },
+    { href:'/trade.html?cat=stock',  icon:'icon-stock', glyph:'🇺🇸', title:'US Stocks',       desc:'High growth potential, the preferred place for capital appreciation.' },
+    { href:'/trade.html?cat=crypto', icon:'icon-crypto',glyph:'₿', title:'Cryptocurrency',   desc:'High growth value, buy with confidence, no loss' },
+    { href:'/trade.html?cat=index',  icon:'icon-index', glyph:'📊', title:'Indices',         desc:'Master the future trend of index market and start a new professional investment experience' },
+  ],
+  finance: [
+    { href:'/subscription.html', icon:'icon-crypto', glyph:'📑', title:'Subscription', desc:'AI supercomputing selected wealth management products' },
+  ],
+  assets: [
+    { href:'/deposit.html',                 icon:'icon-deposit',  glyph:'💰', title:'Deposit',        desc:'' },
+    { href:'/deposit.html?mode=withdraw',   icon:'icon-withdraw', glyph:'🏦', title:'Withdraw',       desc:'' },
+    { href:'/assets.html',                  icon:'icon-assets',   glyph:'💼', title:'Account assets', desc:'' },
+    { href:'/futures.html',                 icon:'icon-orders',   glyph:'📋', title:'Order List',     desc:'' },
+  ],
+};
+
+function buildDropdown(items) {
+  return '<div class="dropdown">' + items.map(i =>
+    `<a href="${i.href}" class="dropdown-item">
+       <div class="icon ${i.icon}">${i.glyph}</div>
+       <div class="text"><b>${i.title}</b>${i.desc ? `<span>${i.desc}</span>` : ''}</div>
+     </a>`).join('') + '</div>';
+}
+
+function renderNav() {
+  const nav = document.querySelector('nav');
+  if (!nav) return;
+  nav.innerHTML =
+    '<a href="/">Market</a>' +
+    `<div class="nav-item"><span class="nav-label">Contract Trading ▾</span>${buildDropdown(NAV_MENU.contract)}</div>` +
+    `<div class="nav-item"><span class="nav-label">Finance ▾</span>${buildDropdown(NAV_MENU.finance)}</div>` +
+    `<div class="nav-item"><span class="nav-label">Assets ▾</span>${buildDropdown(NAV_MENU.assets)}</div>`;
+}
+
+/* ============ HEADER (user / login) ============ */
 function renderHeader() {
   const navRight = document.querySelector('.nav-right');
   if (!navRight) { setTimeout(renderHeader, 500); return; }
-
   const adminLink = isAdmin() ? `<a href="/admin.html">🛡️ Admin Panel</a>` : '';
-
   if (USER && USER.username) {
     navRight.innerHTML = `
       <div class="user-menu" id="userMenu">
@@ -66,40 +98,32 @@ function renderHeader() {
 
 function logout() {
   if (socket) socket.disconnect();
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-  TOKEN = ''; USER = null;
-  location.href = '/login.html';
+  localStorage.removeItem('token'); localStorage.removeItem('user');
+  TOKEN = ''; USER = null; location.href = '/login.html';
 }
 
 async function refreshUser() {
   if (!TOKEN) return;
-  try {
-    const u = await api('/api/me');
-    if (u && u.id) { USER = u; localStorage.setItem('user', JSON.stringify(u)); }
-    else { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
-  } catch (e) { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
+  const u = await api('/api/me');
+  if (u && u.id) { USER = u; localStorage.setItem('user', JSON.stringify(u)); }
+  else { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
 }
 
+/* ============ WEBSOCKET CHAT ============ */
 function initSocket() {
   if (socket || !TOKEN) return;
-  try {
-    socket = io(API, { auth: { token: TOKEN } });
-    socket.on('connect', () => console.log('🔌 Socket connected'));
-    socket.on('chat:message', (msg) => {
-      appendChatMessage(msg);
-      const panel = document.getElementById('chatPanel');
-      if (panel && panel.style.display !== 'flex') {
-        unread++;
-        const b = document.getElementById('chatBadge');
-        if (b) { b.textContent = unread; b.style.display = 'block'; }
-      }
-    });
-    socket.on('chat:deleted', ({ id }) => {
-      const el = document.querySelector(`[data-msgid="${id}"]`);
-      if (el) el.remove();
-    });
-  } catch (e) { console.error('Socket init failed:', e); }
+  socket = io(API, { auth: { token: TOKEN } });
+  socket.on('connect', () => console.log('🔌 Socket connected'));
+  socket.on('chat:message', (msg) => {
+    appendChatMessage(msg);
+    const panel = document.getElementById('chatPanel');
+    if (panel && panel.style.display !== 'flex') {
+      unread++;
+      const b = document.getElementById('chatBadge');
+      if (b) { b.textContent = unread; b.style.display = 'block'; }
+    }
+  });
+  socket.on('chat:deleted', ({ id }) => { const el = document.querySelector(`[data-msgid="${id}"]`); if (el) el.remove(); });
 }
 
 function initChatWidget() {
@@ -121,19 +145,15 @@ function initChatWidget() {
 }
 
 function toggleChat() {
-  const p = document.getElementById('chatPanel');
-  if (!p) return;
+  const p = document.getElementById('chatPanel'); if (!p) return;
   const opening = p.style.display !== 'flex';
   p.style.display = opening ? 'flex' : 'none';
   if (opening) {
-    const badge = document.getElementById('chatBadge');
-    if (badge) badge.style.display = 'none';
+    const badge = document.getElementById('chatBadge'); if (badge) badge.style.display = 'none';
     unread = 0;
     setTimeout(() => { const b = document.getElementById('chatMessages'); if (b) b.scrollTop = b.scrollHeight; }, 50);
   }
 }
-
-let unread = 0;
 
 async function loadChatHistory() {
   const msgs = await api('/api/chat?since=1970-01-01');
@@ -145,11 +165,9 @@ async function loadChatHistory() {
 }
 
 function appendChatMessage(m, scroll = true) {
-  const box = document.getElementById('chatMessages');
-  if (!box) return;
+  const box = document.getElementById('chatMessages'); if (!box) return;
   if (box.querySelector(`[data-msgid="${m.id}"]`)) return;
-  const mine = m.user_id === USER?.id;
-  const admin = m.is_admin;
+  const mine = m.user_id === USER?.id, admin = m.is_admin;
   const div = document.createElement('div');
   div.className = 'chat-msg ' + (mine ? 'mine' : '') + (admin ? 'admin' : '');
   div.setAttribute('data-msgid', m.id);
@@ -164,27 +182,16 @@ function appendChatMessage(m, scroll = true) {
 function sendChat() {
   if (!requireAuth()) return;
   const inp = document.getElementById('chatInput');
-  const msg = inp.value.trim();
-  if (!msg) return;
+  const msg = inp.value.trim(); if (!msg) return;
   if (socket) socket.emit('chat:send', msg);
   inp.value = '';
 }
 
 function delChat(id) { if (socket) socket.emit('chat:delete', id); }
 
-function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
+/* ============ BOOT ============ */
 document.addEventListener('DOMContentLoaded', () => {
-  // Force hide all dropdowns on page load
-  const dropdowns = document.querySelectorAll('nav > a .dropdown');
-  dropdowns.forEach(d => {
-    d.style.display = 'none';
-    d.style.visibility = 'hidden';
-    d.style.opacity = '0';
-  });
-  
+  renderNav();      // rebuilds nav with valid markup (div.nav-item > div.dropdown)
   renderHeader();
   refreshUser().then(() => {
     renderHeader();

@@ -9,23 +9,68 @@
 <body>
 <header>
   <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
-  <nav><a href="/">Market</a><a>Contract Trading ▾</a><a>Finance ▾</a><a>Assets ▾</a></nav>
+  <nav>
+    <a href="/">Market</a>
+    <a>Contract Trading ▾<div class="dropdown">
+      <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
+      <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
+      <a href="/trade.html?cat=oil" class="dropdown-item"><div class="icon icon-energy">🛢️</div><div class="text"><b>Energy</b><span>High growth potential, the premier destination for capital appreciation.</span></div></a>
+      <a href="/trade.html?cat=stock" class="dropdown-item"><div class="icon icon-stock">🇺🇸</div><div class="text"><b>US Stocks</b><span>High growth potential, the preferred place for capital appreciation.</span></div></a>
+      <a href="/trade.html?cat=crypto" class="dropdown-item"><div class="icon icon-crypto">₿</div><div class="text"><b>Cryptocurrency</b><span>High growth value, buy with confidence, no loss</span></div></a>
+      <a href="/trade.html?cat=index" class="dropdown-item"><div class="icon icon-index">📊</div><div class="text"><b>Indices</b><span>Master the future trend of index market</span></div></a>
+    </div></a>
+    <a>Finance ▾<div class="dropdown">
+      <a href="/subscription.html" class="dropdown-item"><div class="icon icon-crypto">📑</div><div class="text"><b>Subscription</b><span>AI supercomputing selected wealth management products</span></div></a>
+    </div></a>
+    <a>Assets ▾<div class="dropdown">
+      <a href="/deposit.html" class="dropdown-item"><div class="icon icon-deposit">💰</div><div class="text"><b>Deposit</b></div></a>
+      <a href="/deposit.html?mode=withdraw" class="dropdown-item"><div class="icon icon-withdraw">🏦</div><div class="text"><b>Withdraw</b></div></a>
+      <a href="/assets.html" class="dropdown-item"><div class="icon icon-assets">💼</div><div class="text"><b>Account assets</b></div></a>
+      <a href="/futures.html" class="dropdown-item"><div class="icon icon-orders">📋</div><div class="text"><b>Order List</b></div></a>
+    </div></a>
+  </nav>
   <div class="nav-right"></div>
 </header>
 <div class="deposit-wrap">
-  <h2>Deposit</h2>
-  <div class="form-group"><label><span class="req">*</span> Recharge Method</label><select id="method"><option value="">Please select</option><option>USDT-TRC20-crypto</option><option>ETH-Ethereum-crypto</option><option>USDC-ERC20-crypto</option><option>USDT-ERC20-crypto</option><option>BTC-Bitcoin-crypto</option></select><div class="err" id="methodErr"></div></div>
+  <h2 id="depTitle">Deposit</h2>
+  <div class="form-group"><label><span class="req">*</span> Recharge Method</label>
+    <select id="method"><option value="">Please select</option><option>USDT-TRC20-crypto</option><option>ETH-Ethereum-crypto</option><option>USDC-ERC20-crypto</option><option>USDT-ERC20-crypto</option><option>BTC-Bitcoin-crypto</option></select>
+    <div class="err" id="methodErr"></div>
+  </div>
   <div class="form-group"><label><span class="req">*</span> Recharge Amount</label><input id="amount" type="number" placeholder="Enter recharge amount" min="10"></div>
-  <div class="form-group"><label><span class="req">*</span> Payment Voucher</label><div class="upload-box" id="uploadBox" onclick="document.getElementById('file').click()">＋</div><input id="file" type="file" accept="image/*" style="display:none" onchange="preview(event)"></div>
+  <div class="form-group"><label><span class="req">*</span> Payment Voucher</label>
+    <div class="upload-box" id="uploadBox" onclick="document.getElementById('file').click()">＋</div>
+    <input id="file" type="file" accept="image/*" style="display:none" onchange="preview(event)">
+  </div>
   <button class="auth-btn" onclick="doDeposit()">Deposit</button>
-  <div class="deposit-list"><h3 style="margin:20px 0 10px">Deposit History</h3><table><thead><tr><th>Method</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="depList"><tr><td colspan="4">No Data</td></tr></tbody></table><div class="pagination"><select><option>10/page</option><option>20/page</option></select><button>&lt;</button><span>1</span><button>&gt;</button></div></div>
+  <div class="deposit-list">
+    <h3 style="margin:20px 0 10px">Deposit History</h3>
+    <table><thead><tr><th>Method</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="depList"><tr><td colspan="4">No Data</td></tr></tbody></table>
+    <div class="pagination"><select><option>10/page</option><option>20/page</option></select><button>&lt;</button><span>1</span><button>&gt;</button></div>
+  </div>
 </div>
 <script src="/js/app.js"></script>
 <script>
+if(new URLSearchParams(location.search).get('mode')==='withdraw')document.getElementById('depTitle').textContent='Withdraw';
 let voucherData='';
 function preview(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{voucherData=ev.target.result;document.getElementById('uploadBox').innerHTML=`<img src="${voucherData}">`;};r.readAsDataURL(f);}
-async function doDeposit(){if(!requireAuth())return;const method=document.getElementById('method').value,amount=parseFloat(document.getElementById('amount').value);if(!method)return document.getElementById('methodErr').textContent='Recharge Method';if(!amount||amount<10)return toast('Min amount 10');await api('/api/deposit',{method:'POST',body:{method,amount,voucher_url:voucherData}});toast('Deposit submitted');document.getElementById('method').value='';document.getElementById('amount').value='';document.getElementById('uploadBox').innerHTML='＋';voucherData='';loadDeps();refreshUser();}
-async function loadDeps(){const rows=await api('/api/deposits');const tb=document.getElementById('depList');if(!rows.length){tb.innerHTML='<tr><td colspan="4">No Data</td></tr>';return;}tb.innerHTML=rows.map(r=>`<tr><td>${r.method}</td><td>${r.amount}</td><td class="status-${r.status}">${r.status}</td><td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('');}
+async function doDeposit(){
+  if(!requireAuth())return;
+  const method=document.getElementById('method').value,amount=parseFloat(document.getElementById('amount').value);
+  if(!method)return document.getElementById('methodErr').textContent='Recharge Method';
+  if(!amount||amount<10)return toast('Min amount 10');
+  await api('/api/deposit',{method:'POST',body:{method,amount,voucher_url:voucherData}});
+  toast('Deposit submitted');
+  document.getElementById('method').value='';document.getElementById('amount').value='';
+  document.getElementById('uploadBox').innerHTML='＋';voucherData='';
+  loadDeps();refreshUser();
+}
+async function loadDeps(){
+  const rows=await api('/api/deposits');
+  const tb=document.getElementById('depList');
+  if(!rows.length){tb.innerHTML='<tr><td colspan="4">No Data</td></tr>';return;}
+  tb.innerHTML=rows.map(r=>`<tr><td>${r.method}</td><td>${r.amount}</td><td class="status-${r.status}">${r.status}</td><td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('');
+}
 loadDeps();
 </script>
 </body>

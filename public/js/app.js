@@ -177,6 +177,10 @@ function escapeHtml(s) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Force hide all dropdowns on page load
+  const dropdowns = document.querySelectorAll('nav > a .dropdown');
+  dropdowns.forEach(d => d.style.display = 'none');
+  
   renderHeader();
   refreshUser().then(() => {
     renderHeader();

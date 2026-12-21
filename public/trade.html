@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Trading</title>
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/style.css?v=2">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 </head>
@@ -12,6 +12,7 @@
   <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
   <nav>
     <a href="/">Market</a>
+    
     <a>Contract Trading ▾<div class="dropdown">
       <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
       <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
@@ -70,7 +71,7 @@
         <button id="tabContract" class="active" onclick="setTab('contract')">Contract Trading</button>
         <button id="tabOption" onclick="setTab('option')">Option Trading</button>
       </div>
-      <div class="funds"><span>Available Funds</span><span><b id="funds">$0.00</b> <a onclick="location.href='/deposit.html'">Deposit</a></span></div>
+      <div class="funds"><span>Available Funds</span><span><b id="funds">C:\Users\Afong\Downloads\New folder\New folder (2)\Qwen_bash_20261221_va6jge12n.sh.00</b> <a onclick="location.href='/deposit.html'">Deposit</a></span></div>
       <div id="contractBox">
         <div class="mode"><button class="active">Market</button><button>Limit</button></div>
         <div class="best">Trade at best market price</div>
@@ -123,4 +124,60 @@ async function load(){
   document.getElementById('sOpen').textContent=(item.prev*1.0004).toFixed(item.d);
   document.getElementById('sHigh').textContent=(Math.max(item.p,item.prev)*1.001).toFixed(item.d);
   document.getElementById('sLow').textContent=(Math.min(item.p,item.prev)*0.999).toFixed(item.d);
-  candles=buildChart(document.getElementById('chart'),item.c
+  candles=buildChart(document.getElementById('chart'),item.c,item.p);
+  renderBook();renderTx();renderDurations();
+  if(USER)document.getElementById('funds').textContent='$'+(USER.balance||0).toFixed(2);
+}
+function renderBook(){
+  const step=curPrice*0.00004;
+  let sells='',buys='';
+  for(let i=5;i>=1;i--){const p=curPrice+step*i,q=Math.random()*8;sells+=`<div class="ob-row sell"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
+  for(let i=1;i<=5;i++){const p=curPrice-step*i,q=Math.random()*8;buys+=`<div class="ob-row buy"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
+  document.getElementById('sells').innerHTML=sells;
+  document.getElementById('buys').innerHTML=buys;
+  document.getElementById('obPrice').textContent=curPrice.toFixed(5);
+  document.getElementById('tPrice').textContent=curPrice.toFixed(5);
+  document.getElementById('tPriceUsd').textContent=curPrice.toFixed(5)+'(USD)';
+}
+function renderTx(){
+  let h='';
+  for(let i=0;i<6;i++){const up=Math.random()>.5,p=curPrice*(1+(up?1:-1)*Math.random()*0.0002);h+=`<div class="ob-row"><span class="${up?'up':'down'}">${p.toFixed(5)}</span><span>${Math.floor(Math.random()*30+1)}</span><span style="color:#999">${new Date(Date.now()-i*1000).toTimeString().slice(0,8)}</span></div>`;}
+  document.getElementById('txList').innerHTML=h;
+}
+function renderDurations(){
+  document.getElementById('durations').innerHTML=DURS.map((d,i)=>`<div class="dur ${i===0?'active':''}" onclick="pickDur(this,${i})"><b>${d[0]}seconds</b><span>${d[1]}%</span></div>`).join('');
+}
+function pickDur(el,i){document.querySelectorAll('.dur').forEach(e=>e.classList.remove('active'));el.classList.add('active');selDur=DURS[i][0];}
+function setTab(t){
+  document.getElementById('tabContract').classList.toggle('active',t==='contract');
+  document.getElementById('tabOption').classList.toggle('active',t==='option');
+  document.getElementById('contractBox').style.display=t==='contract'?'block':'none';
+  document.getElementById('optionBox').style.display=t==='option'?'block':'none';
+}
+function chLots(n){lots=Math.max(1,lots+n);document.getElementById('lots').textContent=lots;}
+async function place(dir){
+  if(!requireAuth())return;
+  if((USER.balance||0)<1010)return toast('Insufficient balance');
+  await api('/api/order',{method:'POST',body:{order_type:'contract',symbol:sym,direction:dir,price:curPrice,quantity:lots}});
+  toast(dir.toUpperCase()+' '+lots+' lot(s) of '+sym);
+}
+async function optTrade(dir){
+  if(!requireAuth())return;
+  const amt=prompt('Bet Amount (USD):','10');if(!amt)return;
+  const bet=parseFloat(amt);
+  if(bet>(USER.balance||0))return toast('Insufficient balance');
+  document.getElementById('oiStatus').textContent=dir.toUpperCase()+' '+selDur+'s — running…';
+  toast(dir.toUpperCase()+' option placed');
+  setTimeout(()=>{const win=Math.random()<0.5;document.getElementById('oiStatus').textContent=win?'WON':'LOST';toast(win?'🎉 Won!':'❌ Lost');},selDur*1000);
+}
+setInterval(()=>{
+  curPrice*=1+(Math.random()-0.5)*0.0005;
+  const last=candles[candles.length-1];
+  last.close=curPrice;last.high=Math.max(last.high,curPrice);last.low=Math.min(last.low,curPrice);
+  if(series)series.update(last);
+  renderBook();renderTx();
+},1500);
+load();
+</script>
+</body>
+</html>

@@ -3,14 +3,15 @@
 Full-stack trading platform with auto database initialization, admin panel, live chat, email notifications, and real-time market data.
 
 ## Features
-- 🚀 **Auto database initialization** — tables created automatically on first run
-- 📊 Live market data (Binance crypto, Frankfurter forex)
+- 🚀 Auto database initialization — tables created automatically on first run
+- 📊 Live market data (Binance crypto, Frankfurter forex) with fallback
 - 💹 Candlestick charts (TradingView Lightweight Charts)
 - 💰 Deposit system with voucher upload
 - 🛡️ Admin panel with role management (master_admin, admin, co_admin, user)
 - ✉️ Email notifications on deposit approval/rejection
 - 💬 Real-time WebSocket chat
 - 📈 Admin dashboard with Chart.js analytics
+- 🎯 Header dropdowns matching original design
 
 ## Deploy to Railway
 

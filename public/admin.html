@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Admin Panel</title>
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/style.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 </head>
@@ -12,6 +12,7 @@
   <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
   <nav>
     <a href="/">Market</a>
+    
     <a>Contract Trading ▾<div class="dropdown">
       <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
       <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
@@ -130,7 +131,7 @@ async function delUser(id){if(!confirm('Delete this user?'))return;await api('/a
 function renderDeps(deps){
   const tb=document.getElementById('depBody');
   if(!deps.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999">No Data</td></tr>';return;}
-  tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${d.amount}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');
+  tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${d.amount}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?\<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');
 }
 async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/status',{method:'PUT',body:{status}});toast('Deposit '+status+' (email sent)');loadAll();}
 function renderOrders(orders){

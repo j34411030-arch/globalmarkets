@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Market</title>
+<link rel="stylesheet" href="/css/style.css">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
+  <nav><a href="/">Market</a><a href="/trade.html">Contract Trading ▾</a><a href="/assets.html">Finance ▾</a><a href="/assets.html">Assets ▾</a></nav>
+  <div class="nav-right"></div>
+</header>
+<div class="wrap">
+  <div class="page-tabs"><span class="active">Watchlist</span><span>Futures</span></div>
+  <div class="cat-row" id="catRow">
+    <div class="cat active" data-cat="forex">Forex</div><div class="cat" data-cat="metal">METAL</div><div class="cat" data-cat="oil">Crude Oil</div><div class="cat" data-cat="stock">US STOCK</div><div class="cat" data-cat="crypto">CRYPTO</div><div class="cat" data-cat="index">Indices</div>
+    <div class="search"><input id="searchBox" placeholder="Search"></div>
+  </div>
+  <div class="cards" id="cards"></div>
+  <table><thead><tr><th>Name | Code</th><th>Last Price(USD)</th><th>24h Change ↕</th><th>Net Change</th><th>turnover(USD) ↕</th><th>volume ↕</th><th>Options</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<script src="/js/app.js"></script>
+<script src="/js/market.js"></script>
+<script>
+let cat='forex',items=[];
+async function render(){
+  items=await loadMarket(cat);
+  const g=[...items].sort((a,b)=>b.chg-a.chg).slice(0,3),l=[...items].sort((a,b)=>a.chg-b.chg).slice(0,3),v=[...items].sort((a,b)=>b.vol-a.vol).slice(0,3),t=[...items].sort((a,b)=>b.turn-a.turn).slice(0,3);
+  const row=s=>`<div class="crow"><div class="flag">${s.f}</div><div class="nm">${s.c}</div><div class="px">${s.p.toFixed(s.d)}</div><div class="ch ${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${s.chg.toFixed(2)}%</div></div>`;
+  document.getElementById('cards').innerHTML=`<div class="card"><h4>Top Gainers</h4>${g.map(row).join('')}</div><div class="card"><h4>Top Losers</h4>${l.map(row).join('')}</div><div class="card"><h4>Top Volume</h4>${v.map(row).join('')}</div><div class="card"><h4>Top Turnover</h4>${t.map(row).join('')}</div>`;
+  const q=document.getElementById('searchBox').value.toUpperCase();
+  const list=items.filter(s=>s.c.includes(q)).sort((a,b)=>b.chg-a.chg);
+  document.getElementById('rows').innerHTML=list.map(s=>`<tr><td><div class="tname"><div class="flag">${s.f}</div>${s.c}</div></td><td>${s.p.toFixed(s.d)}</td><td class="${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${s.chg.toFixed(2)}%</td><td class="${s.chg>=0?'up':'down'}">${s.chg>=0?'+':''}${(s.p-s.prev).toFixed(s.d)}</td><td>--</td><td>${s.vol}</td><td><button class="trade-btn" onclick="location.href='/trade.html?sym=${s.c}'">Trade</button></td></tr>`).join('');
+}
+document.querySelectorAll('.cat').forEach(el=>el.onclick=()=>{document.querySelectorAll('.cat').forEach(e=>e.classList.remove('active'));el.classList.add('active');cat=el.dataset.cat;render();});
+document.getElementById('searchBox').oninput=render;
+render();setInterval(render,15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Account Assets</title>
+<link rel="stylesheet" href="/css/style.css">
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
+  <nav><a href="/">Market</a><a>Contract Trading ▾</a><a>Finance ▾</a><a>Assets ▾</a></nav>
+  <div class="nav-right"></div>
+</header>
+<div class="assets-layout">
+  <div class="sidebar"><a class="active">📋 Flow Record</a><a>📈 Chit's Record</a><a>💸 Borrow Record</a><a>🤖 AI Strategy Records</a><a>🪙 ICO Assets</a><a>🎁 ICO Redemption Record</a><a href="/subscription.html">📑 Subscription Record</a></div>
+  <div class="assets-main">
+    <h2>Account Assets</h2>
+    <div class="asset-actions"><button class="btn-yellow" onclick="location.href='/deposit.html'">Deposit</button><button class="btn-yellow">Withdraw</button><button class="btn-white" onclick="loadAll()">Refresh</button></div>
+    <div class="asset-cards"><div class="asset-card"><div class="lbl">Current Balance</div><div class="val" id="vBal">0.00</div></div><div class="asset-card"><div class="lbl">Available Funds</div><div class="val" id="vAvail">0.00</div></div><div class="asset-card"><div class="lbl">Equity</div><div class="val" id="vEq">0.00</div></div><div class="asset-card"><div class="lbl">Frozen Assets</div><div class="val" id="vFr">0.00</div></div></div>
+    <div class="section-title">Flow Record</div>
+    <table><thead><tr><th>Asset Type</th><th>Operation Type</th><th>Symbol</th><th>Amount</th><th>Balance</th><th>Available Funds</th><th>Frozen Funds</th><th>Equity</th><th>Used Margin</th><th>Create Time</th><th>Options</th></tr></thead><tbody id="flowBody"><tr><td colspan="11" style="text-align:center;color:#999">Loading…</td></tr></tbody></table>
+    <div class="pagination"><select><option>10/page</option><option>20/page</option></select><button>&lt;</button><span>1</span><button>&gt;</button></div>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+async function loadAll(){if(!requireAuth())return;const u=await api('/api/me');document.getElementById('vBal').textContent=(u.balance||0).toFixed(2);document.getElementById('vAvail').textContent=((u.balance||0)-(u.frozen||0)).toFixed(2);document.getElementById('vEq').textContent=(u.equity||0).toFixed(2);document.getElementById('vFr').textContent=(u.frozen||0).toFixed(2);const flows=await api('/api/flow');const tb=document.getElementById('flowBody');if(!flows.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:#999">No Data</td></tr>';return;}tb.innerHTML=flows.map(f=>`<tr><td>${f.asset_type}</td><td>${f.operation_type}</td><td>${f.symbol||''}</td><td>${f.amount}</td><td>${f.balance}</td><td>${f.available}</td><td>${f.frozen}</td><td>${f.equity}</td><td>${f.used_margin}</td><td>${new Date(f.created_at).toLocaleString()}</td><td>👁 Details</td></tr>`).join('');toast('Refresh successful');}
+loadAll();
+</script>
+</body>
+</html>

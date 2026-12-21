@@ -1,0 +1,258 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const fetch = require('node-fetch');
+const nodemailer = require('nodemailer');
+const { Server } = require('socket.io');
+const http = require('http');
+const { pool: db, initializeDatabase } = require('./db');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.static('public'));
+
+/* ---------- EMAIL ---------- */
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: parseInt(process.env.SMTP_PORT),
+  secure: false,
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+});
+
+async function sendEmail(to, subject, html) {
+  try {
+    await transporter.sendMail({ from: process.env.SMTP_FROM, to, subject, html });
+    console.log('✓ Email sent to', to);
+  } catch (e) { console.error('Email failed:', e.message); }
+}
+
+function depositEmail(user, dep, status) {
+  const msg = status === 'approved'
+    ? `Your deposit of <b>$${dep.amount}</b> via ${dep.method} has been <b style="color:#0ecb81">approved</b> and credited.`
+    : `Your deposit of <b>$${dep.amount}</b> via ${dep.method} has been <b style="color:#ea3943">rejected</b>.`;
+  return `<div style="font-family:Arial;max-width:520px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.08)">
+    <div style="background:#f7d718;padding:24px;text-align:center"><div style="font-size:24px;font-weight:800;color:#00a651">▲ GlobalMarkets</div></div>
+    <div style="padding:28px">
+      <h2 style="color:#111">Deposit ${status === 'approved' ? 'Approved ✅' : 'Rejected ❌'}</h2>
+      <p style="color:#555">Hello <b>${user.username}</b>,</p>
+      <p style="color:#555">${msg}</p>
+      <div style="background:#fafafa;border-radius:8px;padding:16px;margin:20px 0">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="color:#888">Amount</span><b>$${dep.amount}</b></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="color:#888">Method</span><b>${dep.method}</b></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:#888">Date</span><b>${new Date(dep.created_at).toLocaleString()}</b></div>
+      </div>
+      <div style="text-align:center"><a href="${process.env.SITE_URL}/assets.html" style="background:#f7d718;color:#111;padding:12px 28px;border-radius:24px;text-decoration:none;font-weight:700">View Balance</a></div>
+    </div></div>`;
+}
+
+/* ---------- AUTH ---------- */
+const auth = (req, res, next) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) return res.status(401).json({ error: 'Unauthorized' });
+  try { req.user = jwt.verify(token, process.env.JWT_SECRET); next(); }
+  catch { res.status(401).json({ error: 'Invalid token' }); }
+};
+const requireRole = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+  next();
+};
+
+/* ---------- AUTH ROUTES ---------- */
+app.post('/api/register', async (req, res) => {
+  const { username, email, password } = req.body;
+  const hash = await bcrypt.hash(password, 10);
+  try {
+    const [r] = await db.execute('INSERT INTO users (username,email,password) VALUES (?,?,?)', [username, email, hash]);
+    const [[count]] = await db.execute('SELECT COUNT(*) c FROM users');
+    const isMaster = process.env.MASTER_ADMIN_USERNAME && username === process.env.MASTER_ADMIN_USERNAME;
+    const role = (count.c === 1 || isMaster) ? 'master_admin' : 'user';
+    await db.execute('UPDATE users SET role=? WHERE id=?', [role, r.insertId]);
+    sendEmail(email, 'Welcome to GlobalMarkets!', `<div style="font-family:Arial;padding:20px"><h2 style="color:#00a651">Welcome, ${username}!</h2><p>Your account is ready.</p><a href="${process.env.SITE_URL}/trade.html" style="background:#f7d718;padding:10px 20px;border-radius:20px;text-decoration:none;color:#111;font-weight:700">Start Trading</a></div>`);
+    res.json({ ok: true, id: r.insertId, role });
+  } catch (e) { res.status(400).json({ error: 'User exists' }); }
+});
+
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  const [rows] = await db.execute('SELECT * FROM users WHERE username=? OR email=?', [username, username]);
+  if (!rows.length) return res.status(400).json({ error: 'Not found' });
+  const u = rows[0];
+  if (!(await bcrypt.compare(password, u.password))) return res.status(400).json({ error: 'Bad password' });
+  const token = jwt.sign({ id: u.id, username: u.username, role: u.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  res.json({ token, user: { id: u.id, username: u.username, role: u.role, balance: u.balance } });
+});
+
+app.get('/api/me', auth, async (req, res) => {
+  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role FROM users WHERE id=?', [req.user.id]);
+  res.json(rows[0]);
+});
+
+/* ---------- ADMIN ---------- */
+app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
+  res.json(rows);
+});
+app.put('/api/admin/users/:id/role', auth, requireRole('master_admin'), async (req, res) => {
+  const { role } = req.body;
+  if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  if (req.user.id === parseInt(req.params.id) && req.user.role === 'master_admin' && role !== 'master_admin')
+    return res.status(400).json({ error: 'Cannot demote yourself' });
+  await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
+  res.json({ ok: true });
+});
+app.delete('/api/admin/users/:id', auth, requireRole('master_admin'), async (req, res) => {
+  if (parseInt(req.params.id) === req.user.id) return res.status(400).json({ error: 'Cannot delete yourself' });
+  await db.execute('DELETE FROM users WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/deposits', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  const [rows] = await db.execute(`SELECT d.*, u.username, u.email FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.id DESC`);
+  res.json(rows);
+});
+app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  const { status } = req.body;
+  const [deps] = await db.execute('SELECT d.*, u.email, u.username FROM deposits d JOIN users u ON u.id=d.user_id WHERE d.id=?', [req.params.id]);
+  if (!deps.length) return res.status(404).json({ error: 'Not found' });
+  const dep = deps[0];
+  if (status === 'approved' && dep.status === 'pending') {
+    await db.execute('UPDATE users SET balance = balance + ? WHERE id = ?', [dep.amount, dep.user_id]);
+    const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [dep.user_id]);
+    const bal = u[0].balance;
+    await db.execute('INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [dep.user_id, 'System', 'Deposit', dep.method, dep.amount, bal, bal]);
+  }
+  await db.execute('UPDATE deposits SET status=? WHERE id=?', [status, req.params.id]);
+  if (dep.email) sendEmail(dep.email, `Deposit ${status === 'approved' ? 'Approved ✅' : 'Rejected ❌'}`, depositEmail(dep, dep, status));
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  const [rows] = await db.execute(`SELECT o.*, u.username FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC`);
+  res.json(rows);
+});
+
+app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
+  const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
+  const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
+  const [[ords]] = await db.execute('SELECT COUNT(*) c FROM orders');
+  const [roles] = await db.execute('SELECT role, COUNT(*) c FROM users GROUP BY role');
+  const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+  const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+  const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
+  res.json({ totalUsers: users.c, totalDeposits: deps.c, totalDepositVolume: Number(deps.s), pendingDeposits: pendDep.c, totalOrders: ords.c, roles: roles.map(r => ({ name: r.role, count: r.c })), dailyUsers, dailyDeps, topSymbols });
+});
+
+/* ---------- CHAT ---------- */
+app.get('/api/chat', async (req, res) => {
+  const since = req.query.since || '1970-01-01';
+  const [rows] = await db.execute('SELECT * FROM chats WHERE created_at > ? ORDER BY id ASC LIMIT 200', [since]);
+  res.json(rows);
+});
+app.post('/api/chat', auth, async (req, res) => {
+  const { message } = req.body;
+  if (!message || !message.trim()) return res.status(400).json({ error: 'Empty' });
+  const [r] = await db.execute('INSERT INTO chats (user_id,username,role,message,is_admin) VALUES (?,?,?,?,?)',
+    [req.user.id, req.user.username, req.user.role, message.trim(), req.user.role !== 'user' ? 1 : 0]);
+  io.emit('chat:message', { id: r.insertId, user_id: req.user.id, username: req.user.username, role: req.user.role, message: message.trim(), is_admin: req.user.role !== 'user' ? 1 : 0, created_at: new Date().toISOString() });
+  res.json({ ok: true, id: r.insertId });
+});
+app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  await db.execute('DELETE FROM chats WHERE id=?', [req.params.id]);
+  io.emit('chat:deleted', { id: parseInt(req.params.id) });
+  res.json({ ok: true });
+});
+
+/* ---------- USER ROUTES ---------- */
+app.post('/api/deposit', auth, async (req, res) => {
+  const { method, amount, voucher_url } = req.body;
+  await db.execute('INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
+    [req.user.id, method, amount, voucher_url || '', 'pending']);
+  res.json({ ok: true });
+});
+app.get('/api/deposits', auth, async (req, res) => {
+  const [rows] = await db.execute('SELECT * FROM deposits WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+  res.json(rows);
+});
+app.get('/api/flow', auth, async (req, res) => {
+  const [rows] = await db.execute('SELECT * FROM flow_records WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+  res.json(rows);
+});
+app.post('/api/order', auth, async (req, res) => {
+  const { order_type, symbol, direction, price, quantity } = req.body;
+  await db.execute('INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity) VALUES (?,?,?,?,?,?)',
+    [req.user.id, order_type, symbol, direction, price, quantity]);
+  res.json({ ok: true });
+});
+app.get('/api/orders', auth, async (req, res) => {
+  const [rows] = await db.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+  res.json(rows);
+});
+
+/* ---------- MARKET DATA ---------- */
+app.get('/api/market/crypto', async (req, res) => {
+  try {
+    const r = await fetch('https://api.binance.com/api/v3/ticker/24hr');
+    const data = await r.json();
+    const pairs = ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT'];
+    res.json(data.filter(d => pairs.includes(d.symbol)).map(d => ({
+      symbol: d.symbol, price: +d.lastPrice, change: +d.priceChangePercent, high: +d.highPrice, low: +d.lowPrice, volume: +d.volume
+    })));
+  } catch { res.status(500).json([]); }
+});
+app.get('/api/market/forex', async (req, res) => {
+  try {
+    const r = await fetch('https://api.frankfurter.app/latest?from=USD');
+    const data = await r.json();
+    const rates = data.rates;
+    const pairs = [{ c:'EURUSD', p: 1/rates.EUR }, { c:'GBPUSD', p: 1/rates.GBP }, { c:'AUDUSD', p: 1/rates.AUD }, { c:'NZDUSD', p: 1/rates.NZD }, { c:'USDCAD', p: rates.CAD }, { c:'USDCHF', p: rates.CHF }, { c:'USDJPY', p: rates.JPY }, { c:'USDHKD', p: rates.HKD || 7.83 }];
+    res.json(pairs.map(p => ({ ...p, change: (Math.random()-0.5)*0.6, volume: Math.floor(Math.random()*9000) })));
+  } catch { res.status(500).json([]); }
+});
+app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, high:3690.04, low:3643.79, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, high:41.80, low:40.90, volume:98400 }]));
+app.get('/api/market/stock', (req, res) => res.json([{ symbol:'AAPL', price:245.12, change:0.34, volume:54000000 }, { symbol:'TSLA', price:340.80, change:-0.52, volume:82000000 }, { symbol:'NVDA', price:138.50, change:1.20, volume:120000000 }]));
+app.get('/api/market/index', (req, res) => res.json([{ symbol:'US500', price:6052.3, change:0.18 }, { symbol:'NAS100', price:21540, change:0.42 }, { symbol:'GER40', price:19250, change:-0.11 }]));
+
+/* ---------- WEBSOCKET ---------- */
+io.use((socket, next) => {
+  const token = socket.handshake.auth.token;
+  if (!token) return next(new Error('Unauthorized'));
+  try { socket.user = jwt.verify(token, process.env.JWT_SECRET); next(); }
+  catch { next(new Error('Invalid token')); }
+});
+io.on('connection', (socket) => {
+  console.log('🔌 Connected:', socket.user.username);
+  socket.join('chat');
+  socket.emit('welcome', { username: socket.user.username, role: socket.user.role });
+  socket.on('chat:send', async (msg) => {
+    if (!msg || !msg.trim()) return;
+    const [r] = await db.execute('INSERT INTO chats (user_id,username,role,message,is_admin) VALUES (?,?,?,?,?)',
+      [socket.user.id, socket.user.username, socket.user.role, msg.trim(), socket.user.role !== 'user' ? 1 : 0]);
+    io.to('chat').emit('chat:message', { id: r.insertId, user_id: socket.user.id, username: socket.user.username, role: socket.user.role, message: msg.trim(), is_admin: socket.user.role !== 'user' ? 1 : 0, created_at: new Date().toISOString() });
+  });
+  socket.on('chat:delete', async (id) => {
+    if (!['master_admin','admin','co_admin'].includes(socket.user.role)) return;
+    await db.execute('DELETE FROM chats WHERE id=?', [id]);
+    io.to('chat').emit('chat:deleted', { id });
+  });
+  socket.on('disconnect', () => console.log('❌ Disconnected:', socket.user.username));
+});
+
+/* ---------- START SERVER ---------- */
+async function startServer() {
+  await initializeDatabase();
+  const PORT = process.env.PORT || 3000;
+  server.listen(PORT, () => console.log('🚀 Server + WebSocket on', PORT));
+}
+
+startServer().catch(err => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

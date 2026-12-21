@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Subscription</title>
+<link rel="stylesheet" href="/css/style.css">
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
+  <nav><a href="/">Market</a><a>Contract Trading ▾</a><a>Finance ▾</a><a>Assets ▾</a></nav>
+  <div class="nav-right"></div>
+</header>
+<div class="sub-wrap">
+  <div class="hero">Our advanced AI supercomputing selected wealth management products can help you achieve stable gains in the market</div>
+  <h3>Selected Products</h3>
+  <div class="sub-card">
+    <div class="top"><b>NXCT</b><button class="badge" onclick="participate()">Participate in Activity</button></div>
+    <div class="status">Drawing in Progress</div>
+    <div class="bar-info"><span><b>25097921 NXCT</b> / 80000000 NXCT</span><span>Remaining: 68.63%</span></div>
+    <div class="bar"><i style="width:31.37%"></i></div>
+  </div>
+  <div class="sub-empty">No more</div>
+</div>
+<script src="/js/app.js"></script>
+<script>function participate(){if(!requireAuth())return;toast('Subscription request submitted (demo)');}</script>
+</body>
+</html>

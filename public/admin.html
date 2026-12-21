@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Admin Panel</title>
+<link rel="stylesheet" href="/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
+  <nav><a href="/">Market</a><a href="/trade.html">Contract Trading ▾</a><a href="/assets.html">Finance ▾</a><a href="/assets.html">Assets ▾</a></nav>
+  <div class="nav-right"></div>
+</header>
+<div class="admin-layout">
+  <div class="admin-sidebar">
+    <a class="active" onclick="showSection('dashboard',this)">📊 Dashboard</a>
+    <a onclick="showSection('users',this)">👥 Users</a>
+    <a onclick="showSection('deposits',this)">💰 Deposits</a>
+    <a onclick="showSection('orders',this)">📊 Orders</a>
+    <a onclick="showSection('chat',this)">💬 Live Chat</a>
+    <a href="/" style="margin-top:20px;border-top:1px solid #eee;padding-top:12px">← Back to Site</a>
+  </div>
+  <div class="admin-main">
+    <h2>🛡️ Admin Panel <small id="adminRole" style="font-size:13px;color:#888;font-weight:400"></small></h2>
+    <div class="stat-cards">
+      <div class="stat-card"><div class="lbl">Total Users</div><div class="val" id="statUsers">0</div></div>
+      <div class="stat-card"><div class="lbl">Pending Deposits</div><div class="val yellow" id="statPendDep">0</div></div>
+      <div class="stat-card"><div class="lbl">Approved Deposits</div><div class="val green" id="statAppDep">0</div></div>
+      <div class="stat-card"><div class="lbl">Total Orders</div><div class="val" id="statOrders">0</div></div>
+    </div>
+    <div class="admin-section active" id="sec-dashboard">
+      <h3 style="margin-bottom:14px">📈 Analytics Dashboard</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <div style="background:#fafafa;border-radius:10px;padding:16px"><b style="font-size:14px;color:#555">User Registrations (30 days)</b><canvas id="chartUsers" height="220"></canvas></div>
+        <div style="background:#fafafa;border-radius:10px;padding:16px"><b style="font-size:14px;color:#555">Approved Deposits (30 days)</b><canvas id="chartDeps" height="220"></canvas></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div style="background:#fafafa;border-radius:10px;padding:16px"><b style="font-size:14px;color:#555">User Roles Distribution</b><canvas id="chartRoles" height="220"></canvas></div>
+        <div style="background:#fafafa;border-radius:10px;padding:16px"><b style="font-size:14px;color:#555">Top Traded Symbols</b><canvas id="chartSymbols" height="220"></canvas></div>
+      </div>
+    </div>
+    <div class="admin-section" id="sec-users">
+      <h3 style="margin-bottom:12px">User Management</h3>
+      <input id="userSearch" placeholder="Search users..." style="padding:8px 12px;border:1px solid #ddd;border-radius:6px;margin-bottom:12px;width:260px" oninput="filterUsers()">
+      <table class="admin-table"><thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Balance</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="userBody"></tbody></table>
+    </div>
+    <div class="admin-section" id="sec-deposits">
+      <h3 style="margin-bottom:12px">Deposit Approvals</h3>
+      <table class="admin-table"><thead><tr><th>ID</th><th>User</th><th>Method</th><th>Amount</th><th>Voucher</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead><tbody id="depBody"></tbody></table>
+    </div>
+    <div class="admin-section" id="sec-orders">
+      <h3 style="margin-bottom:12px">All Orders</h3>
+      <table class="admin-table"><thead><tr><th>ID</th><th>User</th><th>Type</th><th>Symbol</th><th>Direction</th><th>Price</th><th>Qty</th><th>Status</th><th>Date</th></tr></thead><tbody id="ordBody"></tbody></table>
+    </div>
+    <div class="admin-section" id="sec-chat">
+      <h3 style="margin-bottom:12px">Live Chat Monitor</h3>
+      <div style="background:#fafafa;border-radius:10px;padding:14px;height:420px;overflow-y:auto" id="adminChatBox"></div>
+    </div>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+if(!requireAuth()||!isAdmin()){toast('Access denied');setTimeout(()=>location.href='/',500);}
+document.getElementById('adminRole').textContent='('+(USER.role||'')+')';
+let chartInstances={};
+function showSection(name,el){document.querySelectorAll('.admin-section').forEach(s=>s.classList.remove('active'));document.getElementById('sec-'+name).classList.add('active');document.querySelectorAll('.admin-sidebar a').forEach(a=>a.classList.remove('active'));if(el)el.classList.add('active');if(name==='chat')loadAdminChat();if(name==='dashboard')renderCharts();}
+async function loadAll(){const stats=await api('/api/admin/stats');const users=await api('/api/admin/users');const deps=await api('/api/admin/deposits');const orders=await api('/api/admin/orders');document.getElementById('statUsers').textContent=stats.totalUsers;document.getElementById('statPendDep').textContent=stats.pendingDeposits;document.getElementById('statAppDep').textContent=stats.totalDeposits;document.getElementById('statOrders').textContent=stats.totalOrders;renderUsers(users);renderDeps(deps);renderOrders(orders);renderCharts(stats);}
+function renderCharts(stats){if(!stats)return;Object.values(chartInstances).forEach(c=>c.destroy());chartInstances={};const yellow='#f7d718',green='#0ecb81',blue='#3b82f6',gray='#9ca3af';
+chartInstances.users=new Chart(document.getElementById('chartUsers'),{type:'line',data:{labels:stats.dailyUsers.map(r=>r.d),datasets:[{label:'New Users',data:stats.dailyUsers.map(r=>r.c),borderColor:yellow,backgroundColor:'rgba(247,215,24,.2)',fill:true,tension:.3}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1}}}}});
+chartInstances.deps=new Chart(document.getElementById('chartDeps'),{type:'bar',data:{labels:stats.dailyDeps.map(r=>r.d),datasets:[{label:'Count',data:stats.dailyDeps.map(r=>r.c),backgroundColor:yellow},{label:'Volume ($)',data:stats.dailyDeps.map(r=>Number(r.s)),backgroundColor:green,yAxisID:'y1'}]},options:{responsive:true,scales:{y:{beginAtZero:true,position:'left'},y1:{beginAtZero:true,position:'right',grid:{drawOnChartArea:false}}}}});
+chartInstances.roles=new Chart(document.getElementById('chartRoles'),{type:'doughnut',data:{labels:stats.roles.map(r=>r.name),datasets:[{data:stats.roles.map(r=>r.count),backgroundColor:[yellow,green,blue,gray],borderWidth:0}]},options:{responsive:true,plugins:{legend:{position:'bottom'}}}});
+chartInstances.symbols=new Chart(document.getElementById('chartSymbols'),{type:'bar',data:{labels:stats.topSymbols.map(r=>r.symbol),datasets:[{label:'Orders',data:stats.topSymbols.map(r=>r.c),backgroundColor:yellow,borderRadius:6}]},options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{stepSize:1}}}}});}
+let allUsers=[];
+function renderUsers(users){allUsers=users;const tb=document.getElementById('userBody');tb.innerHTML=users.map(u=>`<tr><td>${u.id}</td><td><b>${u.username}</b></td><td>${u.email||'—'}</td><td>$${(u.balance||0).toFixed(2)}</td><td><select class="role-select role-${u.role}" onchange="changeRole(${u.id},this.value)" ${!isMaster()?'disabled':''}><option value="user" ${u.role==='user'?'selected':''}>user</option><option value="co_admin" ${u.role==='co_admin'?'selected':''}>co_admin</option><option value="admin" ${u.role==='admin'?'selected':''}>admin</option><option value="master_admin" ${u.role==='master_admin'?'selected':''}>master_admin</option></select></td><td>${new Date(u.created_at).toLocaleDateString()}</td><td>${isMaster()&&u.id!==USER.id?`<button class="admin-btn delete" onclick="delUser(${u.id})">Delete</button>`:''}</td></tr>`).join('');}
+function filterUsers(){const q=document.getElementById('userSearch').value.toLowerCase();renderUsers(allUsers.filter(u=>u.username.toLowerCase().includes(q)||(u.email||'').toLowerCase().includes(q)));}
+async function changeRole(id,role){if(!isMaster())return toast('Only master_admin can change roles');const r=await api('/api/admin/users/'+id+'/role',{method:'PUT',body:{role}});if(r.error){toast(r.error);loadAll();return;}toast('Role updated to '+role);loadAll();}
+async function delUser(id){if(!confirm('Delete this user?'))return;await api('/api/admin/users/'+id,{method:'DELETE'});toast('User deleted');loadAll();}
+function renderDeps(deps){const tb=document.getElementById('depBody');if(!deps.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999">No Data</td></tr>';return;}tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${d.amount}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');}
+async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/status',{method:'PUT',body:{status}});toast('Deposit '+status+' (email sent)');loadAll();}
+function renderOrders(orders){const tb=document.getElementById('ordBody');if(!orders.length){tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:#999">No Data</td></tr>';return;}tb.innerHTML=orders.map(o=>`<tr><td>${o.id}</td><td>${o.username}</td><td>${o.order_type}</td><td>${o.symbol}</td><td>${o.direction}</td><td>${o.price||'—'}</td><td>${o.quantity}</td><td>${o.status}</td><td>${new Date(o.created_at).toLocaleString()}</td></tr>`).join('');}
+async function loadAdminChat(){const msgs=await api('/api/chat');const box=document.getElementById('adminChatBox');box.innerHTML=msgs.map(m=>`<div class="chat-msg ${m.is_admin?'admin':''}" data-msgid="${m.id}" style="margin-bottom:10px;padding:10px;background:#fff;border-radius:8px;border:1px solid #eee"><div class="chat-meta"><b>${escapeHtml(m.username)}</b> ${m.is_admin?'<span class="admin-tag">ADMIN</span>':''} <span>${new Date(m.created_at).toLocaleString()}</span></div><div class="chat-text">${escapeHtml(m.message)}</div>${isAdmin()?`<button class="chat-del" onclick="socket.emit('chat:delete',${m.id});setTimeout(loadAdminChat,200)">🗑</button>`:''}</div>`).join('')||'<div style="text-align:center;color:#999;padding:40px">No messages yet</div>';box.scrollTop=box.scrollHeight;}
+loadAll();setInterval(loadAll,15000);
+</script>
+</body>
+</html>

@@ -3,18 +3,13 @@ let TOKEN = localStorage.getItem('token') || '';
 let USER = null;
 let socket = null;
 
-// Safely parse USER from localStorage
 try {
   const stored = localStorage.getItem('user');
   if (stored) {
     USER = JSON.parse(stored);
-    // Validate USER has required fields
     if (!USER || !USER.id || !USER.username) USER = null;
   }
-} catch (e) {
-  console.error('Failed to parse user from localStorage:', e);
-  USER = null;
-}
+} catch (e) { USER = null; }
 
 function api(path, opts = {}) {
   opts.headers = opts.headers || {};
@@ -31,40 +26,21 @@ function api(path, opts = {}) {
 
 function toast(m) {
   let t = document.getElementById('toast');
-  if (!t) {
-    t = document.createElement('div');
-    t.id = 'toast';
-    t.className = 'toast';
-    document.body.appendChild(t);
-  }
-  t.textContent = m;
-  t.classList.add('show');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = m; t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 2200);
 }
 
 function requireAuth() {
-  if (!TOKEN || !USER) {
-    location.href = '/login.html';
-    return false;
-  }
+  if (!TOKEN || !USER) { location.href = '/login.html'; return false; }
   return true;
 }
-
-function isAdmin() {
-  return USER && ['master_admin', 'admin', 'co_admin'].includes(USER.role);
-}
-
-function isMaster() {
-  return USER && USER.role === 'master_admin';
-}
+function isAdmin() { return USER && ['master_admin','admin','co_admin'].includes(USER.role); }
+function isMaster() { return USER && USER.role === 'master_admin'; }
 
 function renderHeader() {
   const navRight = document.querySelector('.nav-right');
-  if (!navRight) {
-    console.warn('nav-right not found, retrying...');
-    setTimeout(renderHeader, 500);
-    return;
-  }
+  if (!navRight) { setTimeout(renderHeader, 500); return; }
 
   const adminLink = isAdmin() ? `<a href="/admin.html">🛡️ Admin Panel</a>` : '';
 
@@ -87,30 +63,12 @@ function renderHeader() {
       <a href="/login.html?mode=register" style="background:#111;color:#f7d718;padding:8px 18px;border-radius:20px;font-weight:600">Register</a>`;
   }
 }
-      <div class="user-menu" id="userMenu">
-        <div class="avatar" style="cursor:pointer" onclick="document.getElementById('userMenu').classList.toggle('open')"></div>
-        <div class="drop">
-          ${adminLink}
-          <a href="/assets.html">💼 Account Assets</a>
-          <a href="/deposit.html">💰 Deposit</a>
-          <a href="/futures.html">📊 Futures</a>
-          <a onclick="logout()">🚪 Logout</a>
-        </div>
-      </div>
-      <span>${USER.username} <small style="color:#888;font-size:11px">(${USER.role || 'user'})</small></span>`;
-  } else {
-    navRight.innerHTML = `
-      <a href="/login.html" style="font-weight:600">Login</a>
-      <a href="/login.html?mode=register" style="background:#111;color:#f7d718;padding:8px 18px;border-radius:20px;font-weight:600">Register</a>`;
-  }
-}
 
 function logout() {
   if (socket) socket.disconnect();
   localStorage.removeItem('token');
   localStorage.removeItem('user');
-  TOKEN = '';
-  USER = null;
+  TOKEN = ''; USER = null;
   location.href = '/login.html';
 }
 
@@ -118,23 +76,9 @@ async function refreshUser() {
   if (!TOKEN) return;
   try {
     const u = await api('/api/me');
-    if (u && u.id) {
-      USER = u;
-      localStorage.setItem('user', JSON.stringify(u));
-    } else {
-      // Token invalid, clear it
-      TOKEN = '';
-      USER = null;
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-    }
-  } catch (e) {
-    console.error('Failed to refresh user:', e);
-    TOKEN = '';
-    USER = null;
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  }
+    if (u && u.id) { USER = u; localStorage.setItem('user', JSON.stringify(u)); }
+    else { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
+  } catch (e) { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
 }
 
 function initSocket() {
@@ -142,7 +86,6 @@ function initSocket() {
   try {
     socket = io(API, { auth: { token: TOKEN } });
     socket.on('connect', () => console.log('🔌 Socket connected'));
-    socket.on('connect_error', (e) => console.error('Socket error:', e.message));
     socket.on('chat:message', (msg) => {
       appendChatMessage(msg);
       const panel = document.getElementById('chatPanel');
@@ -156,10 +99,7 @@ function initSocket() {
       const el = document.querySelector(`[data-msgid="${id}"]`);
       if (el) el.remove();
     });
-    socket.on('welcome', (data) => console.log('Welcome', data.username));
-  } catch (e) {
-    console.error('Socket init failed:', e);
-  }
+  } catch (e) { console.error('Socket init failed:', e); }
 }
 
 function initChatWidget() {
@@ -189,10 +129,7 @@ function toggleChat() {
     const badge = document.getElementById('chatBadge');
     if (badge) badge.style.display = 'none';
     unread = 0;
-    setTimeout(() => {
-      const b = document.getElementById('chatMessages');
-      if (b) b.scrollTop = b.scrollHeight;
-    }, 50);
+    setTimeout(() => { const b = document.getElementById('chatMessages'); if (b) b.scrollTop = b.scrollHeight; }, 50);
   }
 }
 
@@ -233,23 +170,16 @@ function sendChat() {
   inp.value = '';
 }
 
-function delChat(id) {
-  if (socket) socket.emit('chat:delete', id);
-}
+function delChat(id) { if (socket) socket.emit('chat:delete', id); }
 
 function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   renderHeader();
   refreshUser().then(() => {
-    renderHeader(); // Re-render after user is loaded
-    if (TOKEN && USER) {
-      initSocket();
-      initChatWidget();
-    }
+    renderHeader();
+    if (TOKEN && USER) { initSocket(); initChatWidget(); }
   });
 });

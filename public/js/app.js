@@ -87,6 +87,23 @@ function renderHeader() {
       <a href="/login.html?mode=register" style="background:#111;color:#f7d718;padding:8px 18px;border-radius:20px;font-weight:600">Register</a>`;
   }
 }
+      <div class="user-menu" id="userMenu">
+        <div class="avatar" style="cursor:pointer" onclick="document.getElementById('userMenu').classList.toggle('open')"></div>
+        <div class="drop">
+          ${adminLink}
+          <a href="/assets.html">💼 Account Assets</a>
+          <a href="/deposit.html">💰 Deposit</a>
+          <a href="/futures.html">📊 Futures</a>
+          <a onclick="logout()">🚪 Logout</a>
+        </div>
+      </div>
+      <span>${USER.username} <small style="color:#888;font-size:11px">(${USER.role || 'user'})</small></span>`;
+  } else {
+    navRight.innerHTML = `
+      <a href="/login.html" style="font-weight:600">Login</a>
+      <a href="/login.html?mode=register" style="background:#111;color:#f7d718;padding:8px 18px;border-radius:20px;font-weight:600">Register</a>`;
+  }
+}
 
 function logout() {
   if (socket) socket.disconnect();

@@ -95,7 +95,7 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.get('/api/me', auth, async (req, res) => {
-  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role FROM users WHERE id=?', [req.user.id]);
+  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit FROM users WHERE id=?', [req.user.id]);
   res.json(rows[0]);
 });
 
@@ -121,7 +121,7 @@ app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin')
 
 app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   try {
-    const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
+    const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit,created_at FROM users ORDER BY id');
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -156,6 +156,22 @@ app.put('/api/admin/promote/:id', auth, requireRole('master_admin'), async (req,
     const { role } = req.body;
     if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
     await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/users/:id/profit-toggle', auth, requireRole('master_admin'), async (req, res) => {
+  try {
+    const { always_profit } = req.body;
+    await db.execute('UPDATE users SET always_profit=? WHERE id=?', [always_profit ? 1 : 0, req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/users/:id/nxct', auth, requireRole('master_admin'), async (req, res) => {
+  try {
+    const { nxct_balance } = req.body;
+    await db.execute('UPDATE users SET nxct_balance=? WHERE id=?', [Number(nxct_balance) || 0, req.params.id]);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -256,7 +272,7 @@ app.get('/api/orders', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- TRADE COMPLETE (1% profit) ---------- */
+/* ---------- TRADE COMPLETE (profit controlled by admin) ---------- */
 app.post('/api/trade/complete', auth, async (req, res) => {
   try {
     const { symbol, direction, lots, profit } = req.body;
@@ -264,18 +280,27 @@ app.post('/api/trade/complete', auth, async (req, res) => {
     const MARGIN_PER_LOT = 1010;
     const margin = lotsNum * MARGIN_PER_LOT;
 
-    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
+    const [u] = await db.execute('SELECT balance, always_profit FROM users WHERE id=?', [req.user.id]);
     const currentBal = Number(u[0].balance);
+    const alwaysProfit = u[0].always_profit === 1;
+
     if (currentBal < margin) return res.status(400).json({ error: 'Insufficient balance' });
 
-    const newBalance = currentBal + profitNum;
+    let actualProfit = profitNum;
+    let won = true;
+    if (!alwaysProfit) {
+      won = Math.random() < 0.5;
+      actualProfit = won ? profitNum : -margin;
+    }
+
+    const newBalance = currentBal + actualProfit;
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBalance, req.user.id]);
     await db.execute(
       'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-      [req.user.id, 'System', 'Trade Profit', symbol, profitNum, newBalance, newBalance]
+      [req.user.id, 'System', won ? 'Trade Profit' : 'Trade Loss', symbol, actualProfit, newBalance, newBalance]
     );
-    console.log(`✅ Trade profit: user ${req.user.id} earned $${profitNum} from ${lotsNum} lots of ${symbol} (${direction})`);
-    res.json({ ok: true, newBalance, profit: profitNum });
+    console.log(`✅ Trade ${won?'WIN':'LOSS'}: user ${req.user.id} ${won?'+':'-'}$${Math.abs(actualProfit).toFixed(2)} from ${lotsNum} lots of ${symbol}`);
+    res.json({ ok: true, newBalance, profit: actualProfit, won });
   } catch (e) { console.error('Trade complete error:', e); res.status(500).json({ error: e.message }); }
 });
 
@@ -307,26 +332,56 @@ app.post('/api/option/place', auth, async (req, res) => {
   } catch (e) { console.error('Option place error:', e); res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- OPTION: settle (ALWAYS WIN) ---------- */
+/* ---------- OPTION: settle (controlled by admin) ---------- */
 app.post('/api/option/settle', auth, async (req, res) => {
   try {
     const { orderId, bet, payout } = req.body;
     const betNum = Number(bet), payNum = Number(payout);
-    const profit = betNum * (payNum / 100);
 
-    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
+    const [u] = await db.execute('SELECT balance, always_profit FROM users WHERE id=?', [req.user.id]);
     const bal = Number(u[0].balance);
-    const newBal = bal + profit;
+    const alwaysProfit = u[0].always_profit === 1;
+
+    const won = alwaysProfit ? true : Math.random() < 0.5;
+    const profit = won ? betNum * (payNum / 100) : -betNum;
+    const newBal = bal + (won ? profit : 0);
 
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
     await db.execute(
       'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-      [req.user.id, 'System', 'Option Payout', req.body.symbol || '', profit, newBal, newBal]
+      [req.user.id, 'System', won ? 'Option Payout' : 'Option Loss', req.body.symbol || '', won ? profit : -betNum, newBal, newBal]
     );
     await db.execute('UPDATE orders SET status=?, pnl=? WHERE id=?', ['closed', profit, orderId]);
-    console.log(`✅ Option WON: user ${req.user.id} +$${profit} (${payNum}% of $${betNum}) balance=$${newBal}`);
-    res.json({ ok: true, win: true, profit, balance: newBal });
+    console.log(`✅ Option ${won?'WON':'LOST'}: user ${req.user.id} ${won?'+':'-'}$${Math.abs(profit).toFixed(2)} balance=$${newBal}`);
+    res.json({ ok: true, win: won, profit: won ? profit : 0, balance: newBal });
   } catch (e) { console.error('Option settle error:', e); res.status(500).json({ error: e.message }); }
+});
+
+/* ---------- NXCT ---------- */
+app.get('/api/nxct/balance', auth, async (req, res) => {
+  try {
+    const [rows] = await db.execute('SELECT nxct_balance FROM users WHERE id=?', [req.user.id]);
+    res.json({ nxct_balance: Number(rows[0].nxct_balance || 0) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/nxct/buy', auth, async (req, res) => {
+  try {
+    const { amount } = req.body;
+    const amt = Number(amount);
+    if (!amt || amt <= 0) return res.status(400).json({ error: 'Invalid amount' });
+    const [u] = await db.execute('SELECT balance, nxct_balance FROM users WHERE id=?', [req.user.id]);
+    const usdBal = Number(u[0].balance);
+    if (amt > usdBal) return res.status(400).json({ error: 'Insufficient USD balance' });
+    const newUsd = usdBal - amt;
+    const newNxct = Number(u[0].nxct_balance) + amt;
+    await db.execute('UPDATE users SET balance=?, nxct_balance=? WHERE id=?', [newUsd, newNxct, req.user.id]);
+    await db.execute(
+      'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'NXCT', 'Buy NXCT', 'NXCT', amt, newUsd, newUsd]
+    );
+    res.json({ ok: true, nxct_balance: newNxct, usd_balance: newUsd });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 /* ---------- CHAT ---------- */

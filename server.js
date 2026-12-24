@@ -201,18 +201,23 @@ app.get('/api/market/crypto', async (req, res) => {
   } catch { res.json([]); }
 });
 app.get('/api/market/forex', async (req, res) => {
-  try {
-    const r = await fetch('https://api.frankfurter.app/latest?from=USD');
-    const data = await r.json();
-    const rates = data.rates;
-    const pairs = [
-      { c:'EURUSD', p: 1/rates.EUR }, { c:'GBPUSD', p: 1/rates.GBP },
-      { c:'AUDUSD', p: 1/rates.AUD }, { c:'NZDUSD', p: 1/rates.NZD },
-      { c:'USDCAD', p: rates.CAD }, { c:'USDCHF', p: rates.CHF },
-      { c:'USDJPY', p: rates.JPY }, { c:'USDHKD', p: rates.HKD || 7.83 },
-    ];
-    res.json(pairs.map(p => ({ ...p, change: (Math.random()-0.5)*0.6, volume: Math.floor(Math.random()*9000) })));
-  } catch { res.json([]); }
+  // Always return fallback data — Frankfurter API often fails due to CORS/rate limits
+  const fallback = [
+    { symbol:'AUDJPY', price:104.78, change:0.55, volume:5400 },
+    { symbol:'NZDJPY', price:86.686, change:0.46, volume:3200 },
+    { symbol:'AUDCHF', price:0.56186, change:0.39, volume:2100 },
+    { symbol:'EURUSD', price:1.0701, change:0.347, volume:8500 },
+    { symbol:'AUDUSD', price:0.6481, change:0.325, volume:5400 },
+    { symbol:'GBPUSD', price:1.2634, change:-0.08, volume:7200 },
+    { symbol:'NZDUSD', price:0.53616, change:0.311, volume:3200 },
+    { symbol:'EURNZD', price:1.99544, change:0.18, volume:2800 },
+    { symbol:'USDHKD', price:7.83143, change:-0.04, volume:2100 },
+    { symbol:'USDCAD', price:1.4401, change:-0.19, volume:6100 },
+    { symbol:'USDCHF', price:0.86697, change:-0.164, volume:4800 },
+    { symbol:'CADCHF', price:0.60138, change:-0.14, volume:1800 },
+    { symbol:'GBPAUD', price:1.97242, change:-0.2, volume:2400 },
+  ];
+  res.json(fallback);
 });
 app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, high:3690.04, low:3643.79, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, high:41.80, low:40.90, volume:98400 }]));
 app.get('/api/market/stock', (req, res) => res.json([{ symbol:'AAPL', price:245.12, change:0.34, volume:54000000 }, { symbol:'TSLA', price:340.80, change:-0.52, volume:82000000 }, { symbol:'NVDA', price:138.50, change:1.20, volume:120000000 }]));

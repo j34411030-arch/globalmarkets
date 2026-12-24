@@ -9,6 +9,7 @@ try {
   if (stored) { USER = JSON.parse(stored); if (!USER || !USER.id || !USER.username) USER = null; }
 } catch (e) { USER = null; }
 
+/* ============ HELPERS ============ */
 function api(path, opts = {}) {
   opts.headers = opts.headers || {};
   if (TOKEN) opts.headers['Authorization'] = 'Bearer ' + TOKEN;
@@ -31,7 +32,7 @@ function isAdmin() { return USER && ['master_admin','admin','co_admin'].includes
 function isMaster() { return USER && USER.role === 'master_admin'; }
 function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-/* ============ NAV BUILDER ============ */
+/* ============ NAV BUILDER (valid markup — no nested <a>) ============ */
 const NAV_MENU = {
   contract: [
     { href:'/trade.html?cat=forex',  icon:'icon-fx',    glyph:'💲', title:'FX',              desc:'Started the blockchain revolution with scarcity and store of value.' },
@@ -108,7 +109,7 @@ async function refreshUser() {
     if (u && u.id) {
       USER = u;
       localStorage.setItem('user', JSON.stringify(u));
-      // ✅ Update funds display on trade page
+      // Update funds display on trade page if present
       const fundsEl = document.getElementById('funds');
       if (fundsEl) fundsEl.textContent = '$' + Number(u.balance || 0).toFixed(2);
     } else {

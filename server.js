@@ -180,10 +180,19 @@ app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin')
 });
 
 app.post('/api/deposit', auth, async (req, res) => {
-  const { method, amount, voucher_url } = req.body;
-  await db.execute('INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
-    [req.user.id, method, amount, voucher_url || '', 'pending']);
-  res.json({ ok: true });
+  try {
+    const { method, amount, voucher_url } = req.body;
+    if (!method || !amount) return res.status(400).json({ error: 'Method and amount required' });
+    await db.execute(
+      'INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
+      [req.user.id, method, amount, voucher_url || '', 'pending']
+    );
+    console.log('✓ deposit saved for user', req.user.id, 'amount', amount);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('✗ deposit failed:', e.message);
+    res.status(500).json({ error: e.message });
+  }
 });
 app.get('/api/deposits', auth, async (req, res) => {
   const [rows] = await db.execute('SELECT * FROM deposits WHERE user_id=? ORDER BY id DESC', [req.user.id]);
@@ -194,10 +203,14 @@ app.get('/api/flow', auth, async (req, res) => {
   res.json(rows);
 });
 app.post('/api/order', auth, async (req, res) => {
-  const { order_type, symbol, direction, price, quantity } = req.body;
-  await db.execute('INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity) VALUES (?,?,?,?,?,?)',
-    [req.user.id, order_type, symbol, direction, price, quantity]);
-  res.json({ ok: true });
+  try {
+    const { order_type, symbol, direction, price, quantity } = req.body;
+    await db.execute(
+      'INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity) VALUES (?,?,?,?,?,?)',
+      [req.user.id, order_type, symbol, direction, price, quantity]
+    );
+    res.json({ ok: true });
+  } catch (e) { console.error('✗ order failed:', e.message); res.status(500).json({ error: e.message }); }
 });
 app.get('/api/orders', auth, async (req, res) => {
   const [rows] = await db.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [req.user.id]);

@@ -137,15 +137,35 @@ app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'
 });
 
 app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
-  const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
-  const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
-  const [[ords]] = await db.execute('SELECT COUNT(*) c FROM orders');
-  const [roles] = await db.execute('SELECT role, COUNT(*) c FROM users GROUP BY role');
-  const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
-  const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
-  const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
-  res.json({ totalUsers: users.c, totalDeposits: deps.c, totalDepositVolume: Number(deps.s), pendingDeposits: pendDep.c, totalOrders: ords.c, roles: roles.map(r => ({ name: r.role, count: r.c })), dailyUsers, dailyDeps, topSymbols });
+  try {
+    console.log('Admin stats requested by:', req.user.username);
+    const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
+    const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
+    const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
+    const [[ords]] = await db.execute('SELECT COUNT(*) c FROM orders');
+    const [roles] = await db.execute('SELECT role, COUNT(*) c FROM users GROUP BY role');
+    const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+    const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+    const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
+    
+    const result = {
+      totalUsers: users.c,
+      totalDeposits: deps.c,
+      totalDepositVolume: Number(deps.s),
+      pendingDeposits: pendDep.c,
+      totalOrders: ords.c,
+      roles: roles.map(r => ({ name: r.role, count: r.c })),
+      dailyUsers,
+      dailyDeps,
+      topSymbols
+    };
+    
+    console.log('Admin stats result:', result);
+    res.json(result);
+  } catch (e) {
+    console.error('Admin stats error:', e);
+    res.status(500).json({ error: e.message });
+  }
 });
 
 app.get('/api/chat', async (req, res) => {

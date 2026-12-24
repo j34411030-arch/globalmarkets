@@ -95,8 +95,52 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.get('/api/me', auth, async (req, res) => {
-  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit FROM users WHERE id=?', [req.user.id]);
+  const [rows] = await db.execute(
+    'SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit,full_name,phone,country,id_type,id_full_name,id_number,identity_status FROM users WHERE id=?',
+    [req.user.id]
+  );
   res.json(rows[0]);
+});
+
+/* ---------- PROFILE ---------- */
+app.post('/api/profile/personal', auth, async (req, res) => {
+  try {
+    const { full_name, phone, country } = req.body;
+    await db.execute('UPDATE users SET full_name=?, phone=?, country=? WHERE id=?',
+      [full_name||'', phone||'', country||'', req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/identity', auth, async (req, res) => {
+  try {
+    const { id_type, id_full_name, id_number } = req.body;
+    if (!id_type || !id_full_name || !id_number) return res.status(400).json({ error: 'All fields required' });
+    await db.execute('UPDATE users SET id_type=?, id_full_name=?, id_number=?, identity_status=? WHERE id=?',
+      [id_type, id_full_name, id_number, 'pending', req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/password', auth, async (req, res) => {
+  try {
+    const { current, new: newPwd } = req.body;
+    const [rows] = await db.execute('SELECT password FROM users WHERE id=?', [req.user.id]);
+    if (!rows.length) return res.status(404).json({ error: 'User not found' });
+    if (!(await bcrypt.compare(current, rows[0].password))) return res.status(400).json({ error: 'Current password incorrect' });
+    const hash = await bcrypt.hash(newPwd, 10);
+    await db.execute('UPDATE users SET password=? WHERE id=?', [hash, req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/trading-password', auth, async (req, res) => {
+  try {
+    const { current, new: newPwd } = req.body;
+    const hash = await bcrypt.hash(newPwd, 10);
+    await db.execute('UPDATE users SET trading_password=? WHERE id=?', [hash, req.user.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 /* ---------- ADMIN ---------- */
@@ -121,7 +165,7 @@ app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin')
 
 app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   try {
-    const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit,created_at FROM users ORDER BY id');
+    const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit,full_name,identity_status,created_at FROM users ORDER BY id');
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -342,10 +386,9 @@ app.post('/api/option/settle', auth, async (req, res) => {
     const bal = Number(u[0].balance);
     const alwaysProfit = u[0].always_profit === 1;
 
-    // ✅ Respect admin control: if always_profit=0, 50/50 chance
     const won = alwaysProfit ? true : Math.random() < 0.5;
     const profit = won ? betNum * (payNum / 100) : 0;
-    const newBal = bal + profit; // stake already deducted at place time
+    const newBal = bal + profit;
 
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
     await db.execute(

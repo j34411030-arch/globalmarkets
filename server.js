@@ -59,7 +59,6 @@ const auth = (req, res, next) => {
   catch { res.status(401).json({ error: 'Invalid token' }); }
 };
 
-// Always re-read role from DB so JWT staleness doesn't block admin access
 const requireRole = (...roles) => async (req, res, next) => {
   try {
     const [rows] = await db.execute('SELECT role FROM users WHERE id = ?', [req.user.id]);
@@ -261,30 +260,73 @@ app.get('/api/orders', auth, async (req, res) => {
 app.post('/api/trade/complete', auth, async (req, res) => {
   try {
     const { symbol, direction, lots, profit } = req.body;
-    const lotsNum = Number(lots);
-    const profitNum = Number(profit);
+    const lotsNum = Number(lots), profitNum = Number(profit);
     const MARGIN_PER_LOT = 1010;
     const margin = lotsNum * MARGIN_PER_LOT;
 
     const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
     const currentBal = Number(u[0].balance);
-
     if (currentBal < margin) return res.status(400).json({ error: 'Insufficient balance' });
 
     const newBalance = currentBal + profitNum;
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBalance, req.user.id]);
-
     await db.execute(
       'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
       [req.user.id, 'System', 'Trade Profit', symbol, profitNum, newBalance, newBalance]
     );
-
     console.log(`✅ Trade profit: user ${req.user.id} earned $${profitNum} from ${lotsNum} lots of ${symbol} (${direction})`);
     res.json({ ok: true, newBalance, profit: profitNum });
-  } catch (e) {
-    console.error('Trade complete error:', e);
-    res.status(500).json({ error: e.message });
-  }
+  } catch (e) { console.error('Trade complete error:', e); res.status(500).json({ error: e.message }); }
+});
+
+/* ---------- OPTION: place bet ---------- */
+app.post('/api/option/place', auth, async (req, res) => {
+  try {
+    const { symbol, direction, bet, duration, payout } = req.body;
+    const betNum = Number(bet), durNum = Number(duration), payNum = Number(payout);
+    if (!symbol || !direction || betNum <= 0 || durNum <= 0)
+      return res.status(400).json({ error: 'Invalid bet' });
+
+    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
+    const bal = Number(u[0].balance);
+    if (betNum > bal) return res.status(400).json({ error: 'Insufficient balance' });
+
+    const newBal = bal - betNum;
+    await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
+    await db.execute(
+      'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'System', 'Option Bet', symbol, -betNum, newBal, newBal]
+    );
+
+    const [r] = await db.execute(
+      'INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity,status) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'option', symbol, direction, betNum, durNum, 'open']
+    );
+    console.log(`✅ Option placed: user ${req.user.id} $${betNum} ${direction} ${symbol} ${durNum}s @${payNum}%`);
+    res.json({ ok: true, orderId: r.insertId, balance: newBal });
+  } catch (e) { console.error('Option place error:', e); res.status(500).json({ error: e.message }); }
+});
+
+/* ---------- OPTION: settle (ALWAYS WIN) ---------- */
+app.post('/api/option/settle', auth, async (req, res) => {
+  try {
+    const { orderId, bet, payout } = req.body;
+    const betNum = Number(bet), payNum = Number(payout);
+    const profit = betNum * (payNum / 100);
+
+    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
+    const bal = Number(u[0].balance);
+    const newBal = bal + profit;
+
+    await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
+    await db.execute(
+      'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'System', 'Option Payout', req.body.symbol || '', profit, newBal, newBal]
+    );
+    await db.execute('UPDATE orders SET status=?, pnl=? WHERE id=?', ['closed', profit, orderId]);
+    console.log(`✅ Option WON: user ${req.user.id} +$${profit} (${payNum}% of $${betNum}) balance=$${newBal}`);
+    res.json({ ok: true, win: true, profit, balance: newBal });
+  } catch (e) { console.error('Option settle error:', e); res.status(500).json({ error: e.message }); }
 });
 
 /* ---------- CHAT ---------- */

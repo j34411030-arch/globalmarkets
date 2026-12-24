@@ -175,17 +175,25 @@ app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admi
     const [deps] = await db.execute('SELECT d.*, u.email, u.username FROM deposits d JOIN users u ON u.id=d.user_id WHERE d.id=?', [req.params.id]);
     if (!deps.length) return res.status(404).json({ error: 'Not found' });
     const dep = deps[0];
+    
+    // ✅ CRITICAL: Convert amount to number (it's VARCHAR in DB)
+    const amountNum = Number(dep.amount);
+    
     if (status === 'approved' && dep.status === 'pending') {
-      await db.execute('UPDATE users SET balance = balance + ? WHERE id = ?', [dep.amount, dep.user_id]);
+      await db.execute('UPDATE users SET balance = balance + ? WHERE id = ?', [amountNum, dep.user_id]);
       const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [dep.user_id]);
-      const bal = u[0].balance;
+      const bal = Number(u[0].balance);
       await db.execute('INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-        [dep.user_id, 'System', 'Deposit', dep.method, dep.amount, bal, bal]);
+        [dep.user_id, 'System', 'Deposit', dep.method, amountNum, bal, bal]);
+      console.log(`✅ Deposit approved: user ${dep.user_id} credited $${amountNum}`);
     }
     await db.execute('UPDATE deposits SET status=? WHERE id=?', [status, req.params.id]);
     if (dep.email) sendEmail(dep.email, `Deposit ${status === 'approved' ? 'Approved ✅' : 'Rejected ❌'}`, depositEmail(dep, dep, status));
     res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { 
+    console.error('Approval error:', e);
+    res.status(500).json({ error: e.message }); 
+  }
 });
 
 // ============ USER ROUTES ============

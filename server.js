@@ -107,7 +107,7 @@ app.post('/api/profile/personal', auth, async (req, res) => {
   try {
     const { full_name, phone, country } = req.body;
     await db.execute('UPDATE users SET full_name=?, phone=?, country=? WHERE id=?',
-      [full_name||'', phone||'', country||'', req.user.id]);
+      [full_name || '', phone || '', country || '', req.user.id]);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -144,7 +144,7 @@ app.post('/api/profile/trading-password', auth, async (req, res) => {
 });
 
 /* ---------- ADMIN ---------- */
-app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.get('/api/admin/stats', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
     const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(CAST(amount AS DECIMAL(20,6))),0) s FROM deposits WHERE status="approved"');
@@ -163,21 +163,21 @@ app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin')
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.get('/api/admin/users', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,nxct_balance,always_profit,full_name,identity_status,created_at FROM users ORDER BY id');
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/admin/deposits', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.get('/api/admin/deposits', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     const [rows] = await db.execute(`SELECT d.*, u.username, u.email FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.id DESC`);
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.get('/api/admin/orders', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     const [rows] = await db.execute(`SELECT o.*, u.username FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC`);
     res.json(rows);
@@ -187,7 +187,7 @@ app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'
 app.put('/api/admin/users/:id/role', auth, requireRole('master_admin'), async (req, res) => {
   try {
     const { role } = req.body;
-    if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+    if (!['master_admin', 'admin', 'co_admin', 'user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
     if (req.user.id === parseInt(req.params.id) && req.user.role === 'master_admin' && role !== 'master_admin')
       return res.status(400).json({ error: 'Cannot demote yourself' });
     await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
@@ -198,7 +198,7 @@ app.put('/api/admin/users/:id/role', auth, requireRole('master_admin'), async (r
 app.put('/api/admin/promote/:id', auth, requireRole('master_admin'), async (req, res) => {
   try {
     const { role } = req.body;
-    if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+    if (!['master_admin', 'admin', 'co_admin', 'user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
     await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -228,7 +228,7 @@ app.delete('/api/admin/users/:id', auth, requireRole('master_admin'), async (req
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     const { status } = req.body;
     const [deps] = await db.execute('SELECT d.*, u.email, u.username FROM deposits d JOIN users u ON u.id=d.user_id WHERE d.id=?', [req.params.id]);
@@ -343,12 +343,12 @@ app.post('/api/trade/complete', auth, async (req, res) => {
       'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
       [req.user.id, 'System', won ? 'Trade Profit' : 'Trade Loss', symbol, actualProfit, newBalance, newBalance]
     );
-    console.log(`✅ Trade ${won?'WIN':'LOSS'}: user ${req.user.id} ${won?'+':'-'}$${Math.abs(actualProfit).toFixed(2)} from ${lotsNum} lots of ${symbol}`);
+    console.log(`✅ Trade ${won ? 'WIN' : 'LOSS'}: user ${req.user.id} ${won ? '+' : '-'}$${Math.abs(actualProfit).toFixed(2)} from ${lotsNum} lots of ${symbol}`);
     res.json({ ok: true, newBalance, profit: actualProfit, won });
   } catch (e) { console.error('Trade complete error:', e); res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- OPTION: place bet ---------- */
+/* ---------- OPTION: place bet (deducts stake) ---------- */
 app.post('/api/option/place', auth, async (req, res) => {
   try {
     const { symbol, direction, bet, duration, payout } = req.body;
@@ -376,7 +376,7 @@ app.post('/api/option/place', auth, async (req, res) => {
   } catch (e) { console.error('Option place error:', e); res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- OPTION: settle (respects admin profit control) ---------- */
+/* ---------- OPTION: settle (returns stake + profit on win) ---------- */
 app.post('/api/option/settle', auth, async (req, res) => {
   try {
     const { orderId, bet, payout } = req.body;
@@ -386,9 +386,12 @@ app.post('/api/option/settle', auth, async (req, res) => {
     const bal = Number(u[0].balance);
     const alwaysProfit = u[0].always_profit === 1;
 
+    // Respect admin control: if always_profit=0, 50/50 chance
     const won = alwaysProfit ? true : Math.random() < 0.5;
     const profit = won ? betNum * (payNum / 100) : 0;
-    const newBal = bal + profit;
+
+    // ✅ On win: return stake + profit. On loss: return nothing (stake already deducted at place).
+    const newBal = bal + (won ? betNum + profit : 0);
 
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
     await db.execute(
@@ -396,7 +399,7 @@ app.post('/api/option/settle', auth, async (req, res) => {
       [req.user.id, 'System', won ? 'Option Payout' : 'Option Loss', req.body.symbol || '', won ? profit : -betNum, newBal, newBal]
     );
     await db.execute('UPDATE orders SET status=?, pnl=? WHERE id=?', ['closed', profit, orderId]);
-    console.log(`✅ Option ${won?'WON':'LOST'}: user ${req.user.id} ${won?'+$'+profit:'-$'+betNum} balance=$${newBal}`);
+    console.log(`✅ Option ${won ? 'WON' : 'LOST'}: user ${req.user.id} ${won ? '+$' + (betNum + profit) : '-$' + betNum} balance=$${newBal}`);
     res.json({ ok: true, win: won, profit, balance: newBal });
   } catch (e) { console.error('Option settle error:', e); res.status(500).json({ error: e.message }); }
 });
@@ -448,7 +451,7 @@ app.post('/api/chat', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.delete('/api/chat/:id', auth, requireRole('master_admin', 'admin', 'co_admin'), async (req, res) => {
   try {
     await db.execute('DELETE FROM chats WHERE id=?', [req.params.id]);
     io.emit('chat:deleted', { id: parseInt(req.params.id) });
@@ -461,7 +464,7 @@ app.get('/api/market/crypto', async (req, res) => {
   try {
     const r = await fetch('https://api.binance.com/api/v3/ticker/24hr');
     const data = await r.json();
-    const pairs = ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT'];
+    const pairs = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT'];
     res.json(data.filter(d => pairs.includes(d.symbol)).map(d => ({
       symbol: d.symbol, price: +d.lastPrice, change: +d.priceChangePercent, high: +d.highPrice, low: +d.lowPrice, volume: +d.volume
     })));
@@ -470,26 +473,26 @@ app.get('/api/market/crypto', async (req, res) => {
 
 app.get('/api/market/forex', (req, res) => {
   res.json([
-    { symbol:'AUDJPY', price:104.78, change:0.55, volume:5400 },
-    { symbol:'NZDJPY', price:86.686, change:0.46, volume:3200 },
-    { symbol:'AUDCHF', price:0.56186, change:0.39, volume:2100 },
-    { symbol:'EURUSD', price:1.0701, change:0.347, volume:8500 },
-    { symbol:'AUDUSD', price:0.6481, change:0.325, volume:5400 },
-    { symbol:'GBPUSD', price:1.2634, change:-0.08, volume:7200 },
-    { symbol:'NZDUSD', price:0.53616, change:0.311, volume:3200 },
-    { symbol:'EURNZD', price:1.99544, change:0.18, volume:2800 },
-    { symbol:'USDHKD', price:7.83143, change:-0.04, volume:2100 },
-    { symbol:'USDCAD', price:1.4401, change:-0.19, volume:6100 },
-    { symbol:'USDCHF', price:0.86697, change:-0.164, volume:4800 },
-    { symbol:'CADCHF', price:0.60138, change:-0.14, volume:1800 },
-    { symbol:'GBPAUD', price:1.97242, change:-0.2, volume:2400 },
+    { symbol: 'AUDJPY', price: 104.78, change: 0.55, volume: 5400 },
+    { symbol: 'NZDJPY', price: 86.686, change: 0.46, volume: 3200 },
+    { symbol: 'AUDCHF', price: 0.56186, change: 0.39, volume: 2100 },
+    { symbol: 'EURUSD', price: 1.0701, change: 0.347, volume: 8500 },
+    { symbol: 'AUDUSD', price: 0.6481, change: 0.325, volume: 5400 },
+    { symbol: 'GBPUSD', price: 1.2634, change: -0.08, volume: 7200 },
+    { symbol: 'NZDUSD', price: 0.53616, change: 0.311, volume: 3200 },
+    { symbol: 'EURNZD', price: 1.99544, change: 0.18, volume: 2800 },
+    { symbol: 'USDHKD', price: 7.83143, change: -0.04, volume: 2100 },
+    { symbol: 'USDCAD', price: 1.4401, change: -0.19, volume: 6100 },
+    { symbol: 'USDCHF', price: 0.86697, change: -0.164, volume: 4800 },
+    { symbol: 'CADCHF', price: 0.60138, change: -0.14, volume: 1800 },
+    { symbol: 'GBPAUD', price: 1.97242, change: -0.2, volume: 2400 },
   ]);
 });
 
-app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, volume:98400 }]));
-app.get('/api/market/stock', (req, res) => res.json([{ symbol:'AAPL', price:245.12, change:0.34, volume:54000000 }, { symbol:'TSLA', price:340.80, change:-0.52, volume:82000000 }, { symbol:'NVDA', price:138.50, change:1.20, volume:120000000 }]));
-app.get('/api/market/oil', (req, res) => res.json([{ symbol:'WTI', price:71.42, change:0.85, volume:450000 }, { symbol:'BRENT', price:74.10, change:-0.32, volume:380000 }, { symbol:'NATGAS', price:2.85, change:1.42, volume:520000 }]));
-app.get('/api/market/index', (req, res) => res.json([{ symbol:'US500', price:6052.3, change:0.18 }, { symbol:'NAS100', price:21540, change:0.42 }, { symbol:'GER40', price:19250, change:-0.11 }]));
+app.get('/api/market/metal', (req, res) => res.json([{ symbol: 'XAUUSD', price: 3659.20, change: 0.06, volume: 223540 }, { symbol: 'XAGUSD', price: 41.23, change: 0.12, volume: 98400 }]));
+app.get('/api/market/stock', (req, res) => res.json([{ symbol: 'AAPL', price: 245.12, change: 0.34, volume: 54000000 }, { symbol: 'TSLA', price: 340.80, change: -0.52, volume: 82000000 }, { symbol: 'NVDA', price: 138.50, change: 1.20, volume: 120000000 }]));
+app.get('/api/market/oil', (req, res) => res.json([{ symbol: 'WTI', price: 71.42, change: 0.85, volume: 450000 }, { symbol: 'BRENT', price: 74.10, change: -0.32, volume: 380000 }, { symbol: 'NATGAS', price: 2.85, change: 1.42, volume: 520000 }]));
+app.get('/api/market/index', (req, res) => res.json([{ symbol: 'US500', price: 6052.3, change: 0.18 }, { symbol: 'NAS100', price: 21540, change: 0.42 }, { symbol: 'GER40', price: 19250, change: -0.11 }]));
 
 /* ---------- WEBSOCKET ---------- */
 io.use((socket, next) => {
@@ -509,7 +512,7 @@ io.on('connection', (socket) => {
     io.to('chat').emit('chat:message', { id: r.insertId, user_id: socket.user.id, username: socket.user.username, role: socket.user.role, message: msg.trim(), is_admin: socket.user.role !== 'user' ? 1 : 0, created_at: new Date().toISOString() });
   });
   socket.on('chat:delete', async (id) => {
-    if (!['master_admin','admin','co_admin'].includes(socket.user.role)) return;
+    if (!['master_admin', 'admin', 'co_admin'].includes(socket.user.role)) return;
     await db.execute('DELETE FROM chats WHERE id=?', [id]);
     io.to('chat').emit('chat:deleted', { id });
   });

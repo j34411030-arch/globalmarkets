@@ -3,71 +3,118 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Login</title>
-<link rel="stylesheet" href="/css/style.css?v=2">
+<link rel="stylesheet" href="/css/style.css?v=11">
+<style>
+.login-page{display:flex;min-height:100vh;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
+.login-left{flex:1;background:#f7d718;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:100vh}
+.login-left::before{content:"";position:absolute;width:600px;height:600px;border-radius:50%;background:rgba(255,255,255,.15);top:-100px;left:-150px}
+.login-left::after{content:"";position:absolute;width:400px;height:400px;border-radius:50%;background:rgba(255,255,255,.1);bottom:-80px;right:-100px}
+.login-left .circle1{position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(255,255,255,.08);top:50%;left:50%;transform:translate(-50%,-50%)}
+.login-left .circle2{position:absolute;width:500px;height:500px;border-radius:50%;background:rgba(255,255,255,.06);top:50%;left:50%;transform:translate(-50%,-50%)}
+.login-left .content{position:relative;z-index:2;text-align:center;padding:40px}
+.login-left .content h1{font-size:42px;font-weight:700;color:#111;line-height:1.2;margin-bottom:16px}
+.login-left .content p{font-size:18px;color:#222}
+.login-right{flex:1;display:flex;align-items:center;justify-content:center;padding:40px;background:#fff;min-height:100vh}
+.login-form{max-width:420px;width:100%}
+.login-form .logo-top{font-size:22px;font-weight:800;color:#00a651;margin-bottom:32px;display:flex;align-items:center;gap:8px}
+.login-form .logo-top::before{content:"▲";color:#00a651}
+.login-form h2{font-size:28px;font-weight:700;margin-bottom:24px;color:#111}
+.login-form .field{margin-bottom:18px}
+.login-form .field label{display:block;font-size:14px;color:#333;margin-bottom:8px}
+.login-form .field label .req{color:#ea3943}
+.login-form .field input[type="email"],
+.login-form .field input[type="password"],
+.login-form .field input[type="text"]{width:100%;padding:12px 14px;border:1px solid #ddd;border-radius:6px;font-size:14px;outline:none;transition:border .2s}
+.login-form .field input:focus{border-color:#f7d718}
+.login-form .pwd-row{display:flex;gap:0}
+.login-form .pwd-row input{flex:1;border-right:none;border-top-right-radius:0;border-bottom-right-radius:0}
+.login-form .pwd-row a{padding:0 16px;border:1px solid #ddd;border-left:none;border-radius:0 6px 6px 0;display:flex;align-items:center;color:#1a73e8;font-size:13px;text-decoration:none;white-space:nowrap}
+.login-form .pwd-row a:hover{background:#f5f5f5}
+.login-form .remember{display:flex;align-items:center;gap:8px;margin:16px 0 24px;font-size:13px;color:#555}
+.login-form .remember input{width:16px;height:16px;accent-color:#f7d718}
+.login-form .submit-btn{width:100%;padding:14px;background:#f7d718;border:none;border-radius:30px;font-size:16px;font-weight:600;color:#111;cursor:pointer;margin-bottom:20px;transition:background .2s}
+.login-form .submit-btn:hover{background:#e6c700}
+.login-form .switch{text-align:right;font-size:14px;color:#555}
+.login-form .switch a{color:#1a73e8;text-decoration:none;font-weight:500}
+.login-form .switch a:hover{text-decoration:underline}
+.lang-btn{position:absolute;top:20px;right:20px;padding:8px 16px;border:1px solid #ddd;border-radius:6px;background:#fff;font-size:14px;cursor:pointer}
+@media(max-width:900px){.login-page{flex-direction:column}.login-left{min-height:300px}.login-left .content h1{font-size:28px}}
+</style>
 </head>
 <body>
-<header>
-  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
-  <nav>
-    <a href="/">Market</a>
-    
-    <a>Contract Trading ▾<div class="dropdown">
-      <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=oil" class="dropdown-item"><div class="icon icon-energy">🛢️</div><div class="text"><b>Energy</b><span>High growth potential, the premier destination for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=stock" class="dropdown-item"><div class="icon icon-stock">🇺🇸</div><div class="text"><b>US Stocks</b><span>High growth potential, the preferred place for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=crypto" class="dropdown-item"><div class="icon icon-crypto">₿</div><div class="text"><b>Cryptocurrency</b><span>High growth value, buy with confidence, no loss</span></div></a>
-      <a href="/trade.html?cat=index" class="dropdown-item"><div class="icon icon-index">📊</div><div class="text"><b>Indices</b><span>Master the future trend of index market</span></div></a>
-    </div></a>
-    <a>Finance ▾<div class="dropdown">
-      <a href="/subscription.html" class="dropdown-item"><div class="icon icon-crypto">📑</div><div class="text"><b>Subscription</b><span>AI supercomputing selected wealth management products</span></div></a>
-    </div></a>
-    <a>Assets ▾<div class="dropdown">
-      <a href="/deposit.html" class="dropdown-item"><div class="icon icon-deposit">💰</div><div class="text"><b>Deposit</b></div></a>
-      <a href="/deposit.html?mode=withdraw" class="dropdown-item"><div class="icon icon-withdraw">🏦</div><div class="text"><b>Withdraw</b></div></a>
-      <a href="/assets.html" class="dropdown-item"><div class="icon icon-assets">💼</div><div class="text"><b>Account assets</b></div></a>
-      <a href="/futures.html" class="dropdown-item"><div class="icon icon-orders">📋</div><div class="text"><b>Order List</b></div></a>
-    </div></a>
-  </nav>
-  <div class="nav-right"></div>
-</header>
-<div class="auth-wrap">
-  <h2 id="authTitle">Login</h2>
-  <div class="form-group"><label>Username or Email</label><input id="username" placeholder="Enter username or email"></div>
-  <div class="form-group"><label>Password</label><input id="password" type="password" placeholder="Enter password"></div>
-  <div class="form-group" id="emailGroup" style="display:none"><label>Email</label><input id="email" placeholder="Enter email"></div>
-  <button class="auth-btn" id="authBtn" onclick="doAuth()">Login</button>
-  <div class="auth-switch"><span id="switchText">Don't have an account?</span><a id="switchLink" onclick="toggleMode()">Register</a></div>
+<div class="login-page">
+  <div class="login-left">
+    <div class="circle1"></div>
+    <div class="circle2"></div>
+    <div class="content">
+      <h1>One account<br>for global markets</h1>
+      <p>Your capital never sleeps</p>
+    </div>
+  </div>
+  <div class="login-right">
+    <button class="lang-btn">English</button>
+    <div class="login-form">
+      <div class="logo-top">IC Markets Global</div>
+      <h2>Login</h2>
+      <div class="field">
+        <label><span class="req">*</span> Email</label>
+        <input type="email" id="email" placeholder="Please enter email">
+      </div>
+      <div class="field">
+        <label><span class="req">*</span> Password</label>
+        <div class="pwd-row">
+          <input type="password" id="password" placeholder="Please enter password">
+          <a href="#" onclick="toast('Contact support to reset password');return false">forgot password?</a>
+        </div>
+      </div>
+      <label class="remember"><input type="checkbox" id="remember"> Remember account</label>
+      <button class="submit-btn" onclick="doLogin()">Login</button>
+      <div class="switch">Don't have an account? <a onclick="location.href='/login.html?mode=register'">Register now</a></div>
+    </div>
+  </div>
 </div>
 <script src="/js/app.js"></script>
 <script>
-let mode=new URLSearchParams(location.search).get('mode')==='register'?'register':'login';
-function toggleMode(){
-  mode=mode==='login'?'register':'login';
-  document.getElementById('authTitle').textContent=mode==='login'?'Login':'Register';
-  document.getElementById('authBtn').textContent=mode==='login'?'Login':'Register';
-  document.getElementById('emailGroup').style.display=mode==='register'?'block':'none';
-  document.getElementById('switchText').textContent=mode==='login'?"Don't have an account?":"Already have an account?";
-  document.getElementById('switchLink').textContent=mode==='login'?'Register':'Login';
+// If already logged in, go to home
+if(TOKEN && USER){ location.href='/home.html'; }
+
+// Handle register mode
+if(new URLSearchParams(location.search).get('mode')==='register'){
+  document.querySelector('.login-form h2').textContent='Register';
+  document.querySelector('.login-form .switch').innerHTML='Already have an account? <a onclick="location.href=\'/login.html\'">Login now</a>';
+  // Add username field
+  const emailField = document.querySelector('.field');
+  const userField = document.createElement('div');
+  userField.className='field';
+  userField.innerHTML='<label><span class="req">*</span> Username</label><input type="text" id="username" placeholder="Please enter username">';
+  emailField.parentNode.insertBefore(userField, emailField);
+  document.querySelector('.submit-btn').textContent='Register';
+  document.querySelector('.submit-btn').onclick=doRegister;
 }
-async function doAuth(){
-  const username=document.getElementById('username').value.trim(),
-        password=document.getElementById('password').value,
-        email=document.getElementById('email').value.trim();
-  if(!username||!password)return toast('Fill all fields');
-  if(mode==='register'&&!email)return toast('Email required');
-  const path=mode==='login'?'/api/login':'/api/register',
-        body=mode==='login'?{username,password}:{username,email,password};
-  const r=await api(path,{method:'POST',body});
+
+async function doLogin(){
+  const email=document.getElementById('email').value.trim();
+  const password=document.getElementById('password').value;
+  if(!email||!password)return toast('Fill all fields');
+  const r=await api('/api/login',{method:'POST',body:{username:email,password}});
   if(r.error)return toast(r.error);
-  if(mode==='register'){toast('Registered! Please login.');toggleMode();return;}
   TOKEN=r.token;USER=r.user;
   localStorage.setItem('token',TOKEN);
   localStorage.setItem('user',JSON.stringify(USER));
   toast('Welcome '+USER.username);
-  setTimeout(()=>location.href='/',600);
+  setTimeout(()=>location.href='/home.html',500);
 }
-if(mode==='register')toggleMode();
+
+async function doRegister(){
+  const username=document.getElementById('username').value.trim();
+  const email=document.getElementById('email').value.trim();
+  const password=document.getElementById('password').value;
+  if(!username||!email||!password)return toast('Fill all fields');
+  const r=await api('/api/register',{method:'POST',body:{username,email,password}});
+  if(r.error)return toast(r.error);
+  toast('Registered! Please login.');
+  location.href='/login.html';
+}
 </script>
 </body>
 </html>

@@ -169,7 +169,6 @@ app.delete('/api/admin/users/:id', auth, requireRole('master_admin'), async (req
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ✅ KEY FIX: cast VARCHAR amount to Number before arithmetic
 app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   try {
     const { status } = req.body;
@@ -256,6 +255,36 @@ app.get('/api/orders', auth, async (req, res) => {
     const [rows] = await db.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [req.user.id]);
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ---------- TRADE COMPLETE (1% profit) ---------- */
+app.post('/api/trade/complete', auth, async (req, res) => {
+  try {
+    const { symbol, direction, lots, profit } = req.body;
+    const lotsNum = Number(lots);
+    const profitNum = Number(profit);
+    const MARGIN_PER_LOT = 1010;
+    const margin = lotsNum * MARGIN_PER_LOT;
+
+    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
+    const currentBal = Number(u[0].balance);
+
+    if (currentBal < margin) return res.status(400).json({ error: 'Insufficient balance' });
+
+    const newBalance = currentBal + profitNum;
+    await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBalance, req.user.id]);
+
+    await db.execute(
+      'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'System', 'Trade Profit', symbol, profitNum, newBalance, newBalance]
+    );
+
+    console.log(`✅ Trade profit: user ${req.user.id} earned $${profitNum} from ${lotsNum} lots of ${symbol} (${direction})`);
+    res.json({ ok: true, newBalance, profit: profitNum });
+  } catch (e) {
+    console.error('Trade complete error:', e);
+    res.status(500).json({ error: e.message });
+  }
 });
 
 /* ---------- CHAT ---------- */

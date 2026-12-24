@@ -9,7 +9,6 @@ try {
   if (stored) { USER = JSON.parse(stored); if (!USER || !USER.id || !USER.username) USER = null; }
 } catch (e) { USER = null; }
 
-/* ============ HELPERS ============ */
 function api(path, opts = {}) {
   opts.headers = opts.headers || {};
   if (TOKEN) opts.headers['Authorization'] = 'Bearer ' + TOKEN;
@@ -32,7 +31,7 @@ function isAdmin() { return USER && ['master_admin','admin','co_admin'].includes
 function isMaster() { return USER && USER.role === 'master_admin'; }
 function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-/* ============ NAV BUILDER (fixes nested-<a> dropdown bug) ============ */
+/* ============ NAV BUILDER ============ */
 const NAV_MENU = {
   contract: [
     { href:'/trade.html?cat=forex',  icon:'icon-fx',    glyph:'💲', title:'FX',              desc:'Started the blockchain revolution with scarcity and store of value.' },
@@ -46,11 +45,11 @@ const NAV_MENU = {
     { href:'/subscription.html', icon:'icon-crypto', glyph:'📑', title:'Subscription', desc:'AI supercomputing selected wealth management products' },
   ],
   assets: [
-  { href:'/deposit.html',                 icon:'icon-deposit',  glyph:'💰', title:'Deposit',        desc:'' },
-  { href:'/withdraw.html',                icon:'icon-withdraw', glyph:'🏦', title:'Withdraw',       desc:'' },
-  { href:'/assets.html',                  icon:'icon-assets',   glyph:'💼', title:'Account assets', desc:'' },
-  { href:'/futures.html',                 icon:'icon-orders',   glyph:'📋', title:'Order List',     desc:'' },
-],
+    { href:'/deposit.html',                 icon:'icon-deposit',  glyph:'💰', title:'Deposit',        desc:'' },
+    { href:'/withdraw.html',                icon:'icon-withdraw', glyph:'🏦', title:'Withdraw',       desc:'' },
+    { href:'/assets.html',                  icon:'icon-assets',   glyph:'💼', title:'Account assets', desc:'' },
+    { href:'/futures.html',                 icon:'icon-orders',   glyph:'📋', title:'Order List',     desc:'' },
+  ],
 };
 
 function buildDropdown(items) {
@@ -71,7 +70,7 @@ function renderNav() {
     `<div class="nav-item"><span class="nav-label">Assets ▾</span>${buildDropdown(NAV_MENU.assets)}</div>`;
 }
 
-/* ============ HEADER (user / login) ============ */
+/* ============ HEADER ============ */
 function renderHeader() {
   const navRight = document.querySelector('.nav-right');
   if (!navRight) { setTimeout(renderHeader, 500); return; }
@@ -104,9 +103,22 @@ function logout() {
 
 async function refreshUser() {
   if (!TOKEN) return;
-  const u = await api('/api/me');
-  if (u && u.id) { USER = u; localStorage.setItem('user', JSON.stringify(u)); }
-  else { TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user'); }
+  try {
+    const u = await api('/api/me');
+    if (u && u.id) {
+      USER = u;
+      localStorage.setItem('user', JSON.stringify(u));
+      // ✅ Update funds display on trade page
+      const fundsEl = document.getElementById('funds');
+      if (fundsEl) fundsEl.textContent = '$' + Number(u.balance || 0).toFixed(2);
+    } else {
+      TOKEN = ''; USER = null;
+      localStorage.removeItem('token'); localStorage.removeItem('user');
+    }
+  } catch (e) {
+    TOKEN = ''; USER = null;
+    localStorage.removeItem('token'); localStorage.removeItem('user');
+  }
 }
 
 /* ============ WEBSOCKET CHAT ============ */
@@ -194,13 +206,12 @@ async function promoteUser(id, role) {
   const r = await api('/api/admin/promote/' + id, { method: 'PUT', body: { role } });
   if (r.error) return toast(r.error);
   toast(`User promoted to ${role}`);
-  // Reload admin panel if on it
   if (typeof loadAll === 'function') loadAll();
 }
 
 /* ============ BOOT ============ */
 document.addEventListener('DOMContentLoaded', () => {
-  renderNav();      // rebuilds nav with valid markup (div.nav-item > div.dropdown)
+  renderNav();
   renderHeader();
   refreshUser().then(() => {
     renderHeader();

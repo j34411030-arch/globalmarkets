@@ -13,7 +13,6 @@ const pool = mysql.createPool({
   connectionLimit: 10,
 });
 
-// Run an ALTER but ignore "duplicate column" / "already exists" errors
 async function safeAlter(conn, sql) {
   try { await conn.query(sql); }
   catch (e) {
@@ -35,17 +34,15 @@ async function initializeDatabase() {
     });
     await conn.query(fs.readFileSync(schemaPath, 'utf8'));
 
-    // ⚠️ CREATE TABLE IF NOT EXISTS will NOT add columns to a table that
-    // already exists from an older schema. Patch them explicitly:
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN role ENUM('master_admin','admin','co_admin','user') DEFAULT 'user'`);
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN balance DECIMAL(20,6) DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN frozen  DECIMAL(20,6) DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN equity  DECIMAL(20,6) DEFAULT 0`);
-// Fix: change amount from VARCHAR to DECIMAL so arithmetic works
-	await safeAlter(conn, `ALTER TABLE deposits MODIFY amount DECIMAL(20,6) NOT NULL DEFAULT 0`);
-	await safeAlter(conn, `ALTER TABLE deposits MODIFY user_id INT NOT NULL`);	
-    // voucher base64 can blow past TEXT(64KB) -> widen to LONGTEXT
     await safeAlter(conn, `ALTER TABLE deposits MODIFY voucher_url LONGTEXT`);
+    await safeAlter(conn, `ALTER TABLE deposits MODIFY amount DECIMAL(20,6) NOT NULL DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE deposits MODIFY user_id INT NOT NULL`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN nxct_balance DECIMAL(20,6) DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN always_profit TINYINT(1) DEFAULT 0`);
 
     await conn.end();
     console.log('✅ Database tables + columns ensured');

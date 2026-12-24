@@ -272,7 +272,7 @@ app.get('/api/orders', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- TRADE COMPLETE (profit controlled by admin) ---------- */
+/* ---------- TRADE COMPLETE (1% profit, admin controlled) ---------- */
 app.post('/api/trade/complete', auth, async (req, res) => {
   try {
     const { symbol, direction, lots, profit } = req.body;
@@ -332,28 +332,27 @@ app.post('/api/option/place', auth, async (req, res) => {
   } catch (e) { console.error('Option place error:', e); res.status(500).json({ error: e.message }); }
 });
 
-/* ---------- OPTION: settle (controlled by admin) ---------- */
+/* ---------- OPTION: settle (ALWAYS WIN) ---------- */
 app.post('/api/option/settle', auth, async (req, res) => {
   try {
     const { orderId, bet, payout } = req.body;
     const betNum = Number(bet), payNum = Number(payout);
+    
+    // ✅ Always treat as win
+    const profit = betNum * (payNum / 100);
 
-    const [u] = await db.execute('SELECT balance, always_profit FROM users WHERE id=?', [req.user.id]);
+    const [u] = await db.execute('SELECT balance FROM users WHERE id=?', [req.user.id]);
     const bal = Number(u[0].balance);
-    const alwaysProfit = u[0].always_profit === 1;
-
-    const won = alwaysProfit ? true : Math.random() < 0.5;
-    const profit = won ? betNum * (payNum / 100) : -betNum;
-    const newBal = bal + (won ? profit : 0);
+    const newBal = bal + profit;
 
     await db.execute('UPDATE users SET balance = ? WHERE id = ?', [newBal, req.user.id]);
     await db.execute(
       'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-      [req.user.id, 'System', won ? 'Option Payout' : 'Option Loss', req.body.symbol || '', won ? profit : -betNum, newBal, newBal]
+      [req.user.id, 'System', 'Option Payout', req.body.symbol || '', profit, newBal, newBal]
     );
     await db.execute('UPDATE orders SET status=?, pnl=? WHERE id=?', ['closed', profit, orderId]);
-    console.log(`✅ Option ${won?'WON':'LOST'}: user ${req.user.id} ${won?'+':'-'}$${Math.abs(profit).toFixed(2)} balance=$${newBal}`);
-    res.json({ ok: true, win: won, profit: won ? profit : 0, balance: newBal });
+    console.log(`✅ Option WON: user ${req.user.id} +$${profit} (${payNum}% of $${betNum}) balance=$${newBal}`);
+    res.json({ ok: true, win: true, profit, balance: newBal });
   } catch (e) { console.error('Option settle error:', e); res.status(500).json({ error: e.message }); }
 });
 

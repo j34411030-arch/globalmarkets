@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Trading</title>
-<link rel="stylesheet" href="/css/style.css?v=9">
+<link rel="stylesheet" href="/css/style.css?v=10">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 </head>
@@ -236,11 +236,16 @@ async function optTrade(dir){
 
   optTimer=setTimeout(async ()=>{
     clearInterval(optCountdown);
-    const profit=optBet*(selPay/100);
     const s=await api('/api/option/settle',{method:'POST',body:{orderId:optOrderId,win:true,bet:optBet,payout:selPay,symbol}});
     if(s.error){ toast('Settle failed: '+s.error); resetOpt(); return; }
-    document.getElementById('oiStatus').innerHTML=`<span style="color:#0ecb81;font-weight:700">🎉 WON +$${Number(s.profit).toFixed(2)}</span>`;
-    toast(`🎉 Won! +$${Number(s.profit).toFixed(2)} (${selPay}% payout)`);
+    
+    if(s.win){
+      document.getElementById('oiStatus').innerHTML=`<span style="color:#0ecb81;font-weight:700">🎉 WON +$${Number(s.profit).toFixed(2)}</span>`;
+      toast(`🎉 Won! +$${Number(s.profit).toFixed(2)} (${selPay}% payout)`);
+    } else {
+      document.getElementById('oiStatus').innerHTML=`<span style="color:#ea3943;font-weight:700">❌ LOST -$${optBet.toFixed(2)}</span>`;
+      toast(`❌ Lost $${optBet.toFixed(2)}`);
+    }
     resetOpt();
     await setFunds();
   }, selDur*1000);

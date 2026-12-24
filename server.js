@@ -252,3 +252,43 @@ startServer().catch(err => {
   console.error('Failed to start server:', err);
   process.exit(1);
 });
+
+// Add after the existing market endpoints (around line 200)
+
+app.get('/api/market/oil', (req, res) => {
+  res.json([
+    { symbol:'WTI', price:71.42, change:0.85, high:72.10, low:70.80, volume:450000 },
+    { symbol:'BRENT', price:74.10, change:-0.32, high:74.50, low:73.80, volume:380000 },
+    { symbol:'NATGAS', price:2.85, change:1.42, high:2.90, low:2.78, volume:520000 },
+  ]);
+});
+
+// Withdraw endpoints
+app.post('/api/withdraw', auth, async (req, res) => {
+  const { method, amount, address } = req.body;
+  if (!method || !amount || amount <= 0) return res.status(400).json({ error: 'Invalid request' });
+  if (amount > (USER.balance || 0)) return res.status(400).json({ error: 'Insufficient balance' });
+  
+  await db.execute('UPDATE users SET balance = balance - ? WHERE id = ?', [amount, req.user.id]);
+  await db.execute(
+    'INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
+    [req.user.id, method + ' (Withdraw)', amount, address || '', 'pending']
+  );
+  
+  const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [req.user.id]);
+  const bal = u[0].balance;
+  await db.execute(
+    'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+    [req.user.id, 'System', 'Withdraw', method, -amount, bal, bal]
+  );
+  
+  res.json({ ok: true });
+});
+
+app.get('/api/withdraws', auth, async (req, res) => {
+  const [rows] = await db.execute(
+    "SELECT * FROM deposits WHERE user_id=? AND method LIKE '%Withdraw%' ORDER BY id DESC",
+    [req.user.id]
+  );
+  res.json(rows);
+});

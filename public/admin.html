@@ -82,7 +82,17 @@
 </div>
 <script src="/js/app.js"></script>
 <script>
-if(!requireAuth()||!isAdmin()){toast('Access denied');setTimeout(()=>location.href='/',500);}
+if(!requireAuth()){setTimeout(()=>location.href='/login.html',500);return;}
+if(!isAdmin()){
+  document.querySelector('.admin-layout').innerHTML=`
+    <div style="text-align:center;padding:60px 20px">
+      <h2 style="color:#ea3943;margin-bottom:16px">🚫 Access Denied</h2>
+      <p style="color:#666;margin-bottom:20px">Your account doesn't have admin privileges.</p>
+      <p style="color:#888;font-size:13px;margin-bottom:24px">Current role: <b>${USER.role||'user'}</b></p>
+      <a href="/" style="background:#f7d718;padding:10px 24px;border-radius:20px;text-decoration:none;color:#111;font-weight:600">← Back to Home</a>
+    </div>`;
+  return;
+}
 document.getElementById('adminRole').textContent='('+(USER.role||'')+')';
 let chartInstances={};
 function showSection(name,el){

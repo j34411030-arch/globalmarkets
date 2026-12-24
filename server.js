@@ -91,49 +91,36 @@ app.get('/api/me', auth, async (req, res) => {
   res.json(rows[0]);
 });
 
-app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
-  res.json(rows);
-});
-// Promote user to admin (master_admin only)
-app.put('/api/admin/promote/:id', auth, requireRole('master_admin'), async (req, res) => {
-  const { role } = req.body;
-  if (!['master_admin','admin','co_admin','user'].includes(role)) {
-    return res.status(400).json({ error: 'Invalid role' });
+app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  try {
+    console.log('Admin stats requested by:', req.user.username);
+    const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
+    const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
+    const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
+    const [[ords]] = await db.execute('SELECT COUNT(*) c FROM orders');
+    const [roles] = await db.execute('SELECT role, COUNT(*) c FROM users GROUP BY role');
+    const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+    const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
+    const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
+    
+    const result = {
+      totalUsers: users.c,
+      totalDeposits: deps.c,
+      totalDepositVolume: Number(deps.s),
+      pendingDeposits: pendDep.c,
+      totalOrders: ords.c,
+      roles: roles.map(r => ({ name: r.role, count: r.c })),
+      dailyUsers,
+      dailyDeps,
+      topSymbols
+    };
+    
+    console.log('Admin stats result:', result);
+    res.json(result);
+  } catch (e) {
+    console.error('Admin stats error:', e);
+    res.status(500).json({ error: e.message });
   }
-  await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
-  res.json({ ok: true });
-});
-app.delete('/api/admin/users/:id', auth, requireRole('master_admin'), async (req, res) => {
-  if (parseInt(req.params.id) === req.user.id) return res.status(400).json({ error: 'Cannot delete yourself' });
-  await db.execute('DELETE FROM users WHERE id=?', [req.params.id]);
-  res.json({ ok: true });
-});
-
-app.get('/api/admin/deposits', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  const [rows] = await db.execute(`SELECT d.*, u.username, u.email FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.id DESC`);
-  res.json(rows);
-});
-app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  const { status } = req.body;
-  const [deps] = await db.execute('SELECT d.*, u.email, u.username FROM deposits d JOIN users u ON u.id=d.user_id WHERE d.id=?', [req.params.id]);
-  if (!deps.length) return res.status(404).json({ error: 'Not found' });
-  const dep = deps[0];
-  if (status === 'approved' && dep.status === 'pending') {
-    await db.execute('UPDATE users SET balance = balance + ? WHERE id = ?', [dep.amount, dep.user_id]);
-    const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [dep.user_id]);
-    const bal = u[0].balance;
-    await db.execute('INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-      [dep.user_id, 'System', 'Deposit', dep.method, dep.amount, bal, bal]);
-  }
-  await db.execute('UPDATE deposits SET status=? WHERE id=?', [status, req.params.id]);
-  if (dep.email) sendEmail(dep.email, `Deposit ${status === 'approved' ? 'Approved ✅' : 'Rejected ❌'}`, depositEmail(dep, dep, status));
-  res.json({ ok: true });
-});
-
-app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  const [rows] = await db.execute(`SELECT o.*, u.username FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC`);
-  res.json(rows);
 });
 
 app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {

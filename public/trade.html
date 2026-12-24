@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Trading</title>
-<link rel="stylesheet" href="/css/style.css?v=8">
+<link rel="stylesheet" href="/css/style.css?v=9">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 </head>
@@ -52,6 +52,8 @@
         <button id="tabOption" onclick="setTab('option')">Option Trading</button>
       </div>
       <div class="funds"><span>Available Funds</span><span><b id="funds">0.00</b> <a onclick="location.href='/deposit.html'">Deposit</a></span></div>
+
+      <!-- CONTRACT -->
       <div id="contractBox">
         <div class="mode"><button class="active">Market</button><button>Limit</button></div>
         <div class="best">Trade at best market price</div>
@@ -70,16 +72,26 @@
         <div class="mini"><span>Estimated Fee</span><span>0</span></div>
         <div class="mini"><span>Estimated Margin</span><span id="estMargin">1010</span></div>
       </div>
+
+      <!-- OPTION -->
       <div id="optionBox" style="display:none">
         <div style="font-weight:700;margin-bottom:12px" id="optSym">—</div>
         <div class="durations" id="durations"></div>
-        <div class="best">Trade at best market price</div>
-        <div class="bet"><span>Bet Amount</span><span>USD</span></div>
-        <div class="bs"><button class="buy" onclick="optTrade('long')">Long</button><button class="sell" onclick="optTrade('short')">Short</button></div>
+        <div class="best" id="optHint">Trade at best market price</div>
+        <div style="border:1px solid #ddd;border-radius:8px;padding:0;display:flex;align-items:center;margin-bottom:14px">
+          <input id="betAmount" type="number" min="1" placeholder="Bet Amount" style="flex:1;border:none;outline:none;padding:12px;font-size:14px">
+          <span style="color:#999;padding-right:12px">USD</span>
+        </div>
+        <div class="bs">
+          <button class="buy" id="btnLong" onclick="optTrade('long')">Long</button>
+          <button class="sell" id="btnShort" onclick="optTrade('short')">Short</button>
+        </div>
         <div class="opt-info">
           <div style="font-weight:600;margin-bottom:8px">Option Information</div>
           <div class="kv"><span>Code</span><b id="oiCode">—</b></div>
           <div class="kv"><span>Fee</span><b>0</b></div>
+          <div class="kv"><span>Duration</span><b id="oiDur">30s</b></div>
+          <div class="kv"><span>Payout</span><b id="oiPay">20%</b></div>
           <div class="kv"><span>Status</span><b id="oiStatus">—</b></div>
         </div>
       </div>
@@ -93,216 +105,158 @@ const params = new URLSearchParams(location.search);
 const sym = params.get('sym');
 const catParam = params.get('cat');
 const CATS = ['crypto','forex','metal','stock','oil','index'];
-let curPrice = 0, candles = [], lots = 1, selDur = 30;
-const MARGIN_PER_LOT = 1010;
-const LOT_VALUE = 1000;
-const PROFIT_RATE = 0.01; // 1%
+let curPrice = 0, candles = [], lots = 1;
+const MARGIN_PER_LOT = 1010, LOT_VALUE = 1000, PROFIT_RATE = 0.01;
 const DURS = [[30,20],[60,25],[90,35],[180,45],[360,55],[520,65],[630,75],[780,85],[910,95]];
+let selDur = DURS[0][0], selPay = DURS[0][1];
+let optRunning = false, optOrderId = null, optEntryPrice = 0, optDir = '', optBet = 0, optTimer = null, optCountdown = null;
 const marketCache = {};
 
-async function getMarket(c) {
-  if (marketCache[c]) return marketCache[c];
-  marketCache[c] = await loadMarket(c);
-  return marketCache[c];
+async function getMarket(c){ if(!marketCache[c]) marketCache[c]=await loadMarket(c); return marketCache[c]; }
+async function findItem(){
+  if(sym){ for(const c of CATS){ const l=await getMarket(c); const h=l.find(x=>x.c===sym); if(h) return h; } }
+  if(catParam && CATS.includes(catParam)){ const l=await getMarket(catParam); if(l.length) return l[0]; }
+  const c=await getMarket('crypto'); return c.find(x=>x.c==='BTCUSDT')||c[0];
 }
 
-async function findItem() {
-  if (sym) {
-    for (const c of CATS) {
-      const list = await getMarket(c);
-      const hit = list.find(x => x.c === sym);
-      if (hit) return hit;
-    }
-  }
-  if (catParam && CATS.includes(catParam)) {
-    const list = await getMarket(catParam);
-    if (list.length) return list[0];
-  }
-  const c = await getMarket('crypto');
-  return c.find(x => x.c === 'BTCUSDT') || c[0];
-}
-
-/* ✅ Refresh balance from server, update all UI */
-async function setFunds() {
-  const el = document.getElementById('funds');
-  if (!el) return;
-  if (TOKEN && USER) {
-    try {
-      const u = await api('/api/me');
-      if (u && u.balance !== undefined) {
-        USER = u;
-        localStorage.setItem('user', JSON.stringify(u));
-      }
-    } catch (e) { /* use cached */ }
-  }
-  const bal = Number((USER && USER.balance) || 0);
-  el.textContent = '$' + bal.toFixed(2);
+async function setFunds(){
+  const el=document.getElementById('funds'); if(!el) return;
+  if(TOKEN && USER){ try{ const u=await api('/api/me'); if(u&&u.balance!==undefined){ USER=u; localStorage.setItem('user',JSON.stringify(u)); } }catch(e){} }
+  const bal=Number((USER&&USER.balance)||0);
+  el.textContent='$'+bal.toFixed(2);
   updateBuyableAndMargin(bal);
 }
-
-/* ✅ Calculate buyable lots and margin */
-function updateBuyableAndMargin(bal) {
-  const buyable = Math.floor(bal / MARGIN_PER_LOT);
-  const margin = lots * MARGIN_PER_LOT;
-  const totalValue = lots * LOT_VALUE;
-  const profit = totalValue * PROFIT_RATE;
-  
-  const buyableEl = document.getElementById('buyable');
-  const marginEl = document.getElementById('margin');
-  const estProfitEl = document.getElementById('estProfit');
-  const estMarginEl = document.getElementById('estMargin');
-  
-  if (buyableEl) buyableEl.textContent = buyable + ' lots';
-  if (marginEl) marginEl.textContent = margin.toFixed(2);
-  if (estProfitEl) estProfitEl.textContent = '$' + profit.toFixed(2);
-  if (estMarginEl) estMarginEl.textContent = margin.toFixed(2);
+function updateBuyableAndMargin(bal){
+  const buyable=Math.floor(bal/MARGIN_PER_LOT), margin=lots*MARGIN_PER_LOT, totalValue=lots*LOT_VALUE, profit=totalValue*PROFIT_RATE;
+  const b=document.getElementById('buyable'); if(b) b.textContent=buyable+' lots';
+  const m=document.getElementById('margin'); if(m) m.textContent=margin.toFixed(2);
+  const p=document.getElementById('estProfit'); if(p) p.textContent='$'+profit.toFixed(2);
+  const em=document.getElementById('estMargin'); if(em) em.textContent=margin.toFixed(2);
 }
 
-async function load() {
-  const item = await findItem();
-  curPrice = item.p;
-  document.getElementById('tFlag').textContent = item.f;
-  document.getElementById('tSym').textContent = item.c + ' ▾';
-  document.getElementById('optSym').textContent = item.c;
-  document.getElementById('oiCode').textContent = item.c;
-  document.getElementById('sPrev').textContent = item.prev.toFixed(item.d);
-  document.getElementById('sOpen').textContent = (item.prev * 1.0004).toFixed(item.d);
-  document.getElementById('sHigh').textContent = (Math.max(item.p, item.prev) * 1.001).toFixed(item.d);
-  document.getElementById('sLow').textContent = (Math.min(item.p, item.prev) * 0.999).toFixed(item.d);
-  document.getElementById('sVol').textContent = item.vol || 0;
-  document.getElementById('sTurn').textContent = item.turn ? item.turn.toLocaleString() : '--';
-  candles = buildChart(document.getElementById('chart'), item.c, item.p);
-  renderBook();
-  renderTx();
-  renderDurations();
+async function load(){
+  const item=await findItem(); curPrice=item.p;
+  document.getElementById('tFlag').textContent=item.f;
+  document.getElementById('tSym').textContent=item.c+' ▾';
+  document.getElementById('optSym').textContent=item.c;
+  document.getElementById('oiCode').textContent=item.c;
+  document.getElementById('sPrev').textContent=item.prev.toFixed(item.d);
+  document.getElementById('sOpen').textContent=(item.prev*1.0004).toFixed(item.d);
+  document.getElementById('sHigh').textContent=(Math.max(item.p,item.prev)*1.001).toFixed(item.d);
+  document.getElementById('sLow').textContent=(Math.min(item.p,item.prev)*0.999).toFixed(item.d);
+  document.getElementById('sVol').textContent=item.vol||0;
+  document.getElementById('sTurn').textContent=item.turn?item.turn.toLocaleString():'--';
+  candles=buildChart(document.getElementById('chart'),item.c,item.p);
+  renderBook(); renderTx(); renderDurations();
   await setFunds();
 }
 
-function renderBook() {
-  const step = curPrice * 0.00004;
-  let sells = '', buys = '';
-  for (let i = 5; i >= 1; i--) {
-    const p = curPrice + step * i, q = Math.random() * 8;
-    sells += `<div class="ob-row sell"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;
-  }
-  for (let i = 1; i <= 5; i++) {
-    const p = curPrice - step * i, q = Math.random() * 8;
-    buys += `<div class="ob-row buy"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;
-  }
-  document.getElementById('sells').innerHTML = sells;
-  document.getElementById('buys').innerHTML = buys;
-  document.getElementById('obPrice').textContent = curPrice.toFixed(5);
-  document.getElementById('tPrice').textContent = curPrice.toFixed(5);
-  document.getElementById('tPriceUsd').textContent = curPrice.toFixed(5) + '(USD)';
+function renderBook(){
+  const step=curPrice*0.00004; let sells='',buys='';
+  for(let i=5;i>=1;i--){const p=curPrice+step*i,q=Math.random()*8;sells+=`<div class="ob-row sell"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
+  for(let i=1;i<=5;i++){const p=curPrice-step*i,q=Math.random()*8;buys+=`<div class="ob-row buy"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
+  document.getElementById('sells').innerHTML=sells;
+  document.getElementById('buys').innerHTML=buys;
+  document.getElementById('obPrice').textContent=curPrice.toFixed(5);
+  document.getElementById('tPrice').textContent=curPrice.toFixed(5);
+  document.getElementById('tPriceUsd').textContent=curPrice.toFixed(5)+'(USD)';
 }
-
-function renderTx() {
-  let h = '';
-  for (let i = 0; i < 6; i++) {
-    const up = Math.random() > .5, p = curPrice * (1 + (up ? 1 : -1) * Math.random() * 0.0002);
-    h += `<div class="ob-row"><span class="${up ? 'up' : 'down'}">${p.toFixed(5)}</span><span>${Math.floor(Math.random() * 30 + 1)}</span><span style="color:#999">${new Date(Date.now() - i * 1000).toTimeString().slice(0, 8)}</span></div>`;
-  }
-  document.getElementById('txList').innerHTML = h;
+function renderTx(){
+  let h='';
+  for(let i=0;i<6;i++){const up=Math.random()>.5,p=curPrice*(1+(up?1:-1)*Math.random()*0.0002);h+=`<div class="ob-row"><span class="${up?'up':'down'}">${p.toFixed(5)}</span><span>${Math.floor(Math.random()*30+1)}</span><span style="color:#999">${new Date(Date.now()-i*1000).toTimeString().slice(0,8)}</span></div>`;}
+  document.getElementById('txList').innerHTML=h;
 }
-
-function renderDurations() {
-  document.getElementById('durations').innerHTML = DURS.map((d, i) =>
-    `<div class="dur ${i === 0 ? 'active' : ''}" onclick="pickDur(this,${i})"><b>${d[0]}seconds</b><span>${d[1]}%</span></div>`
-  ).join('');
+function renderDurations(){
+  document.getElementById('durations').innerHTML=DURS.map((d,i)=>
+    `<div class="dur ${i===0?'active':''}" onclick="pickDur(this,${i})"><b>${d[0]}seconds</b><span>${d[1]}%</span></div>`).join('');
 }
-
-function pickDur(el, i) {
-  document.querySelectorAll('.dur').forEach(e => e.classList.remove('active'));
+function pickDur(el,i){
+  if(optRunning) return toast('A bet is running…');
+  document.querySelectorAll('.dur').forEach(e=>e.classList.remove('active'));
   el.classList.add('active');
-  selDur = DURS[i][0];
+  selDur=DURS[i][0]; selPay=DURS[i][1];
+  document.getElementById('oiDur').textContent=selDur+'s';
+  document.getElementById('oiPay').textContent=selPay+'%';
 }
-
-function setTab(t) {
-  document.getElementById('tabContract').classList.toggle('active', t === 'contract');
-  document.getElementById('tabOption').classList.toggle('active', t === 'option');
-  document.getElementById('contractBox').style.display = t === 'contract' ? 'block' : 'none';
-  document.getElementById('optionBox').style.display = t === 'option' ? 'block' : 'none';
+function setTab(t){
+  document.getElementById('tabContract').classList.toggle('active',t==='contract');
+  document.getElementById('tabOption').classList.toggle('active',t==='option');
+  document.getElementById('contractBox').style.display=t==='contract'?'block':'none';
+  document.getElementById('optionBox').style.display=t==='option'?'block':'none';
 }
-
-function chLots(n) {
-  const bal = Number((USER && USER.balance) || 0);
-  const maxLots = Math.floor(bal / MARGIN_PER_LOT);
-  lots = Math.max(1, Math.min(lots + n, maxLots || 1));
-  document.getElementById('lots').textContent = lots;
+function chLots(n){
+  const bal=Number((USER&&USER.balance)||0), maxLots=Math.floor(bal/MARGIN_PER_LOT);
+  lots=Math.max(1,Math.min(lots+n,maxLots||1));
+  document.getElementById('lots').textContent=lots;
   updateBuyableAndMargin(bal);
 }
-
-/* ✅ Place order with 1% profit */
-async function place(dir) {
-  if (!requireAuth()) return;
-  const bal = Number((USER && USER.balance) || 0);
-  const margin = lots * MARGIN_PER_LOT;
-  if (bal < margin) return toast('Insufficient balance. Need $' + margin.toFixed(2));
-  
-  const symbol = document.getElementById('tSym').textContent.replace(' ▾', '');
-  const totalValue = lots * LOT_VALUE;
-  const profit = totalValue * PROFIT_RATE; // 1% profit
-  
-  try {
-    // Deduct margin
-    await api('/api/order', {
-      method: 'POST',
-      body: {
-        order_type: 'contract',
-        symbol: symbol,
-        direction: dir,
-        price: curPrice,
-        quantity: lots,
-        profit: profit
-      }
-    });
-    
-    // ✅ Credit 1% profit to user balance
-    const r = await api('/api/trade/complete', {
-      method: 'POST',
-      body: {
-        symbol: symbol,
-        direction: dir,
-        lots: lots,
-        profit: profit
-      }
-    });
-    
-    if (r.error) return toast(r.error);
-    
-    toast(`✅ ${dir.toUpperCase()} ${lots} lot(s) of ${symbol}. Profit: +$${profit.toFixed(2)}`);
-    await setFunds(); // refresh balance
-  } catch (e) {
-    toast('Trade failed: ' + e.message);
-  }
+async function place(dir){
+  if(!requireAuth())return;
+  const bal=Number((USER&&USER.balance)||0), margin=lots*MARGIN_PER_LOT;
+  if(bal<margin)return toast('Insufficient balance. Need $'+margin.toFixed(2));
+  const symbol=document.getElementById('tSym').textContent.replace(' ▾','');
+  const profit=lots*LOT_VALUE*PROFIT_RATE;
+  await api('/api/order',{method:'POST',body:{order_type:'contract',symbol,direction:dir,price:curPrice,quantity:lots,profit}});
+  const r=await api('/api/trade/complete',{method:'POST',body:{symbol,direction:dir,lots,profit}});
+  if(r.error)return toast(r.error);
+  toast(`✅ ${dir.toUpperCase()} ${lots} lot(s). Profit +$${profit.toFixed(2)}`);
+  await setFunds();
 }
 
-async function optTrade(dir) {
-  if (!requireAuth()) return;
-  const amt = prompt('Bet Amount (USD):', '10');
-  if (!amt) return;
-  const bet = parseFloat(amt);
-  const bal = Number((USER && USER.balance) || 0);
-  if (bet > bal) return toast('Insufficient balance');
-  document.getElementById('oiStatus').textContent = dir.toUpperCase() + ' ' + selDur + 's — running…';
-  toast(dir.toUpperCase() + ' option placed');
-  setTimeout(() => {
-    const win = Math.random() < 0.5;
-    document.getElementById('oiStatus').textContent = win ? 'WON' : 'LOST';
-    toast(win ? '🎉 Won!' : '❌ Lost');
-  }, selDur * 1000);
+function setButtons(disabled){
+  document.getElementById('btnLong').disabled=disabled;
+  document.getElementById('btnShort').disabled=disabled;
+  document.getElementById('btnLong').style.opacity=disabled?'.5':'1';
+  document.getElementById('btnShort').style.opacity=disabled?'.5':'1';
 }
 
-setInterval(() => {
-  curPrice *= 1 + (Math.random() - 0.5) * 0.0005;
-  const last = candles[candles.length - 1];
-  last.close = curPrice;
-  last.high = Math.max(last.high, curPrice);
-  last.low = Math.min(last.low, curPrice);
-  if (series) series.update(last);
-  renderBook();
-  renderTx();
-}, 1500);
+async function optTrade(dir){
+  if(!requireAuth())return;
+  if(optRunning)return toast('A bet is already running');
+  const bet=parseFloat(document.getElementById('betAmount').value);
+  if(!bet||bet<=0)return toast('Enter a bet amount');
+  const bal=Number((USER&&USER.balance)||0);
+  if(bet>bal)return toast('Insufficient balance');
+  const symbol=document.getElementById('tSym').textContent.replace(' ▾','');
+
+  const r=await api('/api/option/place',{method:'POST',body:{symbol,direction:dir,bet,duration:selDur,payout:selPay}});
+  if(r.error)return toast(r.error);
+
+  optRunning=true; optOrderId=r.orderId; optDir=dir; optBet=bet; optEntryPrice=curPrice;
+  setButtons(true);
+  document.getElementById('oiStatus').innerHTML=`<span style="color:#f7a800">⏳ ${dir.toUpperCase()} running…</span>`;
+  document.getElementById('optHint').textContent=`Entry: ${optEntryPrice.toFixed(5)} · Waiting ${selDur}s for ${selPay}% payout`;
+
+  let left=selDur;
+  optCountdown=setInterval(()=>{
+    left--;
+    document.getElementById('oiStatus').innerHTML=`<span style="color:#f7a800">⏳ ${dir.toUpperCase()} — ${left}s left</span>`;
+    if(left<=0)clearInterval(optCountdown);
+  },1000);
+
+  optTimer=setTimeout(async ()=>{
+    clearInterval(optCountdown);
+    const profit=optBet*(selPay/100);
+    const s=await api('/api/option/settle',{method:'POST',body:{orderId:optOrderId,win:true,bet:optBet,payout:selPay,symbol}});
+    if(s.error){ toast('Settle failed: '+s.error); resetOpt(); return; }
+    document.getElementById('oiStatus').innerHTML=`<span style="color:#0ecb81;font-weight:700">🎉 WON +$${Number(s.profit).toFixed(2)}</span>`;
+    toast(`🎉 Won! +$${Number(s.profit).toFixed(2)} (${selPay}% payout)`);
+    resetOpt();
+    await setFunds();
+  }, selDur*1000);
+}
+function resetOpt(){
+  optRunning=false; optOrderId=null; setButtons(false);
+  document.getElementById('optHint').textContent='Trade at best market price';
+}
+
+setInterval(()=>{
+  curPrice*=1+(Math.random()-0.5)*0.0005;
+  const last=candles[candles.length-1];
+  last.close=curPrice; last.high=Math.max(last.high,curPrice); last.low=Math.min(last.low,curPrice);
+  if(series)series.update(last);
+  renderBook(); renderTx();
+},1500);
 
 load();
 </script>

@@ -3,9 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Admin Panel</title>
-<link rel="stylesheet" href="/css/style.css?v=6">
+<link rel="stylesheet" href="/css/style.css?v=7">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="/socket.io/socket.io.js"></script>
+<style>
+.error-box{background:#fee;border:1px solid #fcc;border-radius:8px;padding:16px;margin:20px 0;color:#c33}
+.debug-box{background:#f0f8ff;border:1px solid #bdf;border-radius:8px;padding:16px;margin:20px 0;font-family:monospace;font-size:12px;white-space:pre-wrap}
+</style>
 </head>
 <body>
 <header>
@@ -22,13 +26,14 @@
     <a onclick="showSection('chat',this)">💬 Live Chat</a>
     <a href="/" style="margin-top:20px;border-top:1px solid #eee;padding-top:12px">← Back to Site</a>
   </div>
-  <div class="admin-main">
+  <div class="admin-main" id="adminContent">
     <h2>🛡️ Admin Panel <small id="adminRole" style="font-size:13px;color:#888;font-weight:400"></small></h2>
+    <div id="errorContainer"></div>
     <div class="stat-cards">
-      <div class="stat-card"><div class="lbl">Total Users</div><div class="val" id="statUsers">0</div></div>
-      <div class="stat-card"><div class="lbl">Pending Deposits</div><div class="val yellow" id="statPendDep">0</div></div>
-      <div class="stat-card"><div class="lbl">Approved Deposits</div><div class="val green" id="statAppDep">0</div></div>
-      <div class="stat-card"><div class="lbl">Total Orders</div><div class="val" id="statOrders">0</div></div>
+      <div class="stat-card"><div class="lbl">Total Users</div><div class="val" id="statUsers">—</div></div>
+      <div class="stat-card"><div class="lbl">Pending Deposits</div><div class="val yellow" id="statPendDep">—</div></div>
+      <div class="stat-card"><div class="lbl">Approved Deposits</div><div class="val green" id="statAppDep">—</div></div>
+      <div class="stat-card"><div class="lbl">Total Orders</div><div class="val" id="statOrders">—</div></div>
     </div>
     <div class="admin-section active" id="sec-dashboard">
       <h3 style="margin-bottom:14px">📈 Analytics Dashboard</h3>
@@ -62,17 +67,33 @@
 </div>
 <script src="/js/app.js"></script>
 <script>
-if(!requireAuth()){setTimeout(()=>location.href='/login.html',500);return;}
-if(!isAdmin()){
-  document.querySelector('.admin-layout').innerHTML=`
+// Guard: must be logged in AND admin
+if(!requireAuth()){
+  setTimeout(()=>location.href='/login.html',500);
+} else if(!isAdmin()){
+  document.getElementById('adminContent').innerHTML=`
     <div style="text-align:center;padding:60px 20px">
       <h2 style="color:#ea3943;margin-bottom:16px">🚫 Access Denied</h2>
       <p style="color:#666;margin-bottom:20px">Your account doesn't have admin privileges.</p>
-      <p style="color:#888;font-size:13px;margin-bottom:24px">Current role: <b>${USER.role||'user'}</b></p>
-      <a href="/" style="background:#f7d718;padding:10px 24px;border-radius:20px;text-decoration:none;color:#111;font-weight:600">← Back to Home</a>
+      <p style="color:#888;font-size:13px;margin-bottom:12px">Your role: <b>${USER.role||'user'}</b></p>
+      <p style="color:#888;font-size:13px;margin-bottom:24px">Username: <b>${USER.username}</b> (ID: ${USER.id})</p>
+      <button onclick="forceRefreshRole()" style="background:#f7d718;padding:10px 20px;border:none;border-radius:20px;font-weight:600;cursor:pointer;margin-right:10px">🔄 Refresh Role</button>
+      <a href="/" style="background:#eee;padding:10px 20px;border-radius:20px;text-decoration:none;color:#111;font-weight:600">← Back to Home</a>
     </div>`;
-  return;
 }
+
+async function forceRefreshRole(){
+  const u=await api('/api/me');
+  if(u && u.role){
+    USER=u;
+    localStorage.setItem('user',JSON.stringify(u));
+    toast('Role refreshed: '+u.role);
+    setTimeout(()=>location.reload(),1000);
+  } else {
+    toast('Failed to refresh. Please logout and login again.');
+  }
+}
+
 document.getElementById('adminRole').textContent='('+(USER.role||'')+')';
 let chartInstances={};
 
@@ -85,18 +106,33 @@ function showSection(name,el){
   if(name==='dashboard')renderCharts();
 }
 
+function showError(msg, data){
+  const c=document.getElementById('errorContainer');
+  c.innerHTML=`<div class="error-box"><b>⚠️ Error loading data:</b><br>${msg}</div>
+    ${data?`<div class="debug-box">${JSON.stringify(data,null,2)}</div>`:''}
+    <button onclick="forceRefreshRole()" style="background:#f7d718;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-weight:600">🔄 Refresh Role & Retry</button>`;
+}
+
 async function loadAll(){
   try {
-    console.log('Loading admin data...');
-    const stats=await api('/api/admin/stats');
-    console.log('Stats:', stats);
-    const users=await api('/api/admin/users');
-    console.log('Users:', users);
-    const deps=await api('/api/admin/deposits');
-    console.log('Deposits:', deps);
-    const orders=await api('/api/admin/orders');
-    console.log('Orders:', orders);
+    console.log('🔄 Loading admin data...');
+    const [stats, users, deps, orders] = await Promise.all([
+      api('/api/admin/stats'),
+      api('/api/admin/users'),
+      api('/api/admin/deposits'),
+      api('/api/admin/orders')
+    ]);
     
+    // Check for errors in responses
+    if(stats.error){ throw new Error('Stats: '+stats.error); }
+    if(users.error){ throw new Error('Users: '+users.error); }
+    
+    console.log('✅ Stats:', stats);
+    console.log('✅ Users:', users);
+    console.log('✅ Deposits:', deps);
+    console.log('✅ Orders:', orders);
+    
+    document.getElementById('errorContainer').innerHTML='';
     document.getElementById('statUsers').textContent=stats.totalUsers||0;
     document.getElementById('statPendDep').textContent=stats.pendingDeposits||0;
     document.getElementById('statAppDep').textContent=stats.totalDeposits||0;
@@ -107,8 +143,8 @@ async function loadAll(){
     renderOrders(orders);
     renderCharts(stats);
   } catch(e) {
-    console.error('Failed to load admin data:', e);
-    toast('Failed to load data: '+e.message);
+    console.error('❌ Admin load failed:', e);
+    showError(e.message);
   }
 }
 
@@ -142,9 +178,9 @@ async function delUser(id){if(!confirm('Delete this user?'))return;await api('/a
 function renderDeps(deps){
   const tb=document.getElementById('depBody');
   if(!deps||!deps.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999">No deposits found</td></tr>';return;}
-  tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${d.amount}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');
+  tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${Number(d.amount).toFixed(2)}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');
 }
-async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/status',{method:'PUT',body:{status}});toast('Deposit '+status+' (email sent)');loadAll();}
+async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/status',{method:'PUT',body:{status}});toast('Deposit '+status);loadAll();}
 
 function renderOrders(orders){
   const tb=document.getElementById('ordBody');

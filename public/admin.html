@@ -164,7 +164,20 @@ function renderUsers(users){
   allUsers=users||[];
   const tb=document.getElementById('userBody');
   if(!allUsers.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:#999">No users found</td></tr>';return;}
-  tb.innerHTML=allUsers.map(u=>`<tr><td>${u.id}</td><td><b>${u.username}</b></td><td>${u.email||'—'}</td><td>$${Number(u.balance||0).toFixed(2)}</td><td><select class="role-select" onchange="promoteUser(${u.id}, this.value)" ${!isMaster()?'disabled':''}><option value="user" ${u.role==='user'?'selected':''}>user</option><option value="co_admin" ${u.role==='co_admin'?'selected':''}>co_admin</option><option value="admin" ${u.role==='admin'?'selected':''}>admin</option><option value="master_admin" ${u.role==='master_admin'?'selected':''}>master_admin</option></select></td><td>${new Date(u.created_at).toLocaleDateString()}</td><td>${isMaster()&&u.id!==USER.id?`<button class="admin-btn delete" onclick="delUser(${u.id})">Delete</button>`:''}</td></tr>`).join('');
+  tb.innerHTML=allUsers.map(u=>`<tr>
+    <td>${u.id}</td>
+    <td><b>${u.username}</b></td>
+    <td>${u.email||'—'}</td>
+    <td>$${Number(u.balance||0).toFixed(2)}</td>
+    <td><select class="role-select" onchange="promoteUser(${u.id}, this.value)" ${!isMaster()?'disabled':''}>
+      <option value="user" ${u.role==='user'?'selected':''}>user</option>
+      <option value="co_admin" ${u.role==='co_admin'?'selected':''}>co_admin</option>
+      <option value="admin" ${u.role==='admin'?'selected':''}>admin</option>
+      <option value="master_admin" ${u.role==='master_admin'?'selected':''}>master_admin</option>
+    </select></td>
+    <td>${new Date(u.created_at).toLocaleDateString()}</td>
+    <td>${isMaster()&&u.id!==USER.id?`<button class="admin-btn delete" onclick="delUser(${u.id})">Delete</button>`:''}</td>
+  </tr>`).join('');
 }
 function filterUsers(){const q=document.getElementById('userSearch').value.toLowerCase();renderUsers(allUsers.filter(u=>u.username.toLowerCase().includes(q)||(u.email||'').toLowerCase().includes(q)));}
 async function promoteUser(id,role){
@@ -178,7 +191,16 @@ async function delUser(id){if(!confirm('Delete this user?'))return;await api('/a
 function renderDeps(deps){
   const tb=document.getElementById('depBody');
   if(!deps||!deps.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999">No deposits found</td></tr>';return;}
-  tb.innerHTML=deps.map(d=>`<tr><td>${d.id}</td><td>${d.username}</td><td>${d.method}</td><td><b>$${Number(d.amount).toFixed(2)}</b></td><td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td><td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td><td>${new Date(d.created_at).toLocaleString()}</td><td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td></tr>`).join('');
+  tb.innerHTML=deps.map(d=>`<tr>
+    <td>${d.id}</td>
+    <td>${d.username}</td>
+    <td>${d.method}</td>
+    <td><b>$${Number(d.amount||0).toFixed(2)}</b></td>
+    <td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td>
+    <td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td>
+    <td>${new Date(d.created_at).toLocaleString()}</td>
+    <td>${d.status==='pending'?`<button class="admin-btn approve" onclick="approveDep(${d.id},'approved')">Approve</button><button class="admin-btn reject" onclick="approveDep(${d.id},'rejected')">Reject</button>`:'—'}</td>
+  </tr>`).join('');
 }
 async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/status',{method:'PUT',body:{status}});toast('Deposit '+status);loadAll();}
 

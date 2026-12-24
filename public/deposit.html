@@ -56,14 +56,18 @@ let voucherData='';
 function preview(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{voucherData=ev.target.result;document.getElementById('uploadBox').innerHTML=`<img src="${voucherData}">`;};r.readAsDataURL(f);}
 async function doDeposit(){
   if(!requireAuth())return;
-  const method=document.getElementById('method').value,amount=parseFloat(document.getElementById('amount').value);
-  if(!method)return document.getElementById('methodErr').textContent='Recharge Method';
+  const method=document.getElementById('method').value,
+        amount=parseFloat(document.getElementById('amount').value);
+  if(!method){document.getElementById('methodErr').textContent='Recharge Method';return;}
   if(!amount||amount<10)return toast('Min amount 10');
-  await api('/api/deposit',{method:'POST',body:{method,amount,voucher_url:voucherData}});
+  const r=await api('/api/deposit',{method:'POST',body:{method,amount,voucher_url:voucherData}});
+  if(r.error)return toast('Failed: '+r.error);          // <-- was missing
   toast('Deposit submitted');
-  document.getElementById('method').value='';document.getElementById('amount').value='';
-  document.getElementById('uploadBox').innerHTML='＋';voucherData='';
-  loadDeps();refreshUser();
+  document.getElementById('method').value='';
+  document.getElementById('amount').value='';
+  document.getElementById('uploadBox').innerHTML='＋';
+  voucherData='';
+  loadDeps(); refreshUser();
 }
 async function loadDeps(){
   const rows=await api('/api/deposits');

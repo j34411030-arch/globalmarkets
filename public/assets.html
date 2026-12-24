@@ -3,33 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Account Assets</title>
-<link rel="stylesheet" href="/css/style.css?v=2">
+<link rel="stylesheet" href="/css/style.css?v=7">
 <script src="/socket.io/socket.io.js"></script>
 </head>
 <body>
 <header>
   <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
-  <nav>
-    <a href="/">Market</a>
-    
-    <a>Contract Trading ▾<div class="dropdown">
-      <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=oil" class="dropdown-item"><div class="icon icon-energy">🛢️</div><div class="text"><b>Energy</b><span>High growth potential, the premier destination for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=stock" class="dropdown-item"><div class="icon icon-stock">🇺🇸</div><div class="text"><b>US Stocks</b><span>High growth potential, the preferred place for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=crypto" class="dropdown-item"><div class="icon icon-crypto">₿</div><div class="text"><b>Cryptocurrency</b><span>High growth value, buy with confidence, no loss</span></div></a>
-      <a href="/trade.html?cat=index" class="dropdown-item"><div class="icon icon-index">📊</div><div class="text"><b>Indices</b><span>Master the future trend of index market</span></div></a>
-    </div></a>
-    <a>Finance ▾<div class="dropdown">
-      <a href="/subscription.html" class="dropdown-item"><div class="icon icon-crypto">📑</div><div class="text"><b>Subscription</b><span>AI supercomputing selected wealth management products</span></div></a>
-    </div></a>
-    <a>Assets ▾<div class="dropdown">
-      <a href="/deposit.html" class="dropdown-item"><div class="icon icon-deposit">💰</div><div class="text"><b>Deposit</b></div></a>
-      <a href="/deposit.html?mode=withdraw" class="dropdown-item"><div class="icon icon-withdraw">🏦</div><div class="text"><b>Withdraw</b></div></a>
-      <a href="/assets.html" class="dropdown-item"><div class="icon icon-assets">💼</div><div class="text"><b>Account assets</b></div></a>
-      <a href="/futures.html" class="dropdown-item"><div class="icon icon-orders">📋</div><div class="text"><b>Order List</b></div></a>
-    </div></a>
-  </nav>
+  <nav></nav>
   <div class="nav-right"></div>
 </header>
 <div class="assets-layout">
@@ -46,7 +26,7 @@
     <h2>Account Assets</h2>
     <div class="asset-actions">
       <button class="btn-yellow" onclick="location.href='/deposit.html'">Deposit</button>
-      <button class="btn-yellow">Withdraw</button>
+      <button class="btn-yellow" onclick="location.href='/withdraw.html'">Withdraw</button>
       <button class="btn-white" onclick="loadAll()">Refresh</button>
     </div>
     <div class="asset-cards">
@@ -71,36 +51,43 @@
 async function loadAll(){
   if(!requireAuth())return;
   try {
-    const u=await api('/api/me');
-    // ✅ MySQL DECIMAL returns strings, convert to numbers
-    const bal=Number(u.balance||0);
-    const frz=Number(u.frozen||0);
-    const eq=Number(u.equity||0);
-    document.getElementById('vBal').textContent=bal.toFixed(2);
-    document.getElementById('vAvail').textContent=(bal-frz).toFixed(2);
-    document.getElementById('vEq').textContent=eq.toFixed(2);
-    document.getElementById('vFr').textContent=frz.toFixed(2);
-    const flows=await api('/api/flow');
-    const tb=document.getElementById('flowBody');
-    if(!flows||!flows.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:#999">No Data</td></tr>';return;}
-    tb.innerHTML=flows.map(f=>`<tr>
-      <td>${f.asset_type}</td>
-      <td>${f.operation_type}</td>
-      <td>${f.symbol||''}</td>
-      <td>${Number(f.amount||0).toFixed(2)}</td>
-      <td>${Number(f.balance||0).toFixed(2)}</td>
-      <td>${Number(f.available||0).toFixed(2)}</td>
-      <td>${Number(f.frozen||0).toFixed(2)}</td>
-      <td>${Number(f.equity||0).toFixed(2)}</td>
-      <td>${Number(f.used_margin||0).toFixed(2)}</td>
+    const u = await api('/api/me');
+    // ✅ MySQL DECIMAL returns strings — wrap in Number()
+    const bal = Number(u.balance || 0);
+    const frz = Number(u.frozen || 0);
+    const eq  = Number(u.equity || 0);
+
+    document.getElementById('vBal').textContent  = bal.toFixed(2);
+    document.getElementById('vAvail').textContent = (bal - frz).toFixed(2);
+    document.getElementById('vEq').textContent    = eq.toFixed(2);
+    document.getElementById('vFr').textContent    = frz.toFixed(2);
+
+    const flows = await api('/api/flow');
+    const tb = document.getElementById('flowBody');
+    if (!flows || !flows.length) {
+      tb.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#999">No Data</td></tr>';
+      return;
+    }
+    tb.innerHTML = flows.map(f => `<tr>
+      <td>${f.asset_type || ''}</td>
+      <td>${f.operation_type || ''}</td>
+      <td>${f.symbol || ''}</td>
+      <td>${Number(f.amount || 0).toFixed(2)}</td>
+      <td>${Number(f.balance || 0).toFixed(2)}</td>
+      <td>${Number(f.available || 0).toFixed(2)}</td>
+      <td>${Number(f.frozen || 0).toFixed(2)}</td>
+      <td>${Number(f.equity || 0).toFixed(2)}</td>
+      <td>${Number(f.used_margin || 0).toFixed(2)}</td>
       <td>${new Date(f.created_at).toLocaleString()}</td>
       <td>👁 Details</td>
     </tr>`).join('');
+
     toast('Refresh successful');
-  } catch(e) {
+  } catch (e) {
     console.error('Failed to load assets:', e);
-    toast('Failed to load: '+e.message);
+    toast('Failed to load: ' + e.message);
   }
+}
 loadAll();
 </script>
 </body>

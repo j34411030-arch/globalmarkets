@@ -46,11 +46,11 @@ const NAV_MENU = {
     { href:'/subscription.html', icon:'icon-crypto', glyph:'📑', title:'Subscription', desc:'AI supercomputing selected wealth management products' },
   ],
   assets: [
-    { href:'/deposit.html',                 icon:'icon-deposit',  glyph:'💰', title:'Deposit',        desc:'' },
-    { href:'/deposit.html?mode=withdraw',   icon:'icon-withdraw', glyph:'🏦', title:'Withdraw',       desc:'' },
-    { href:'/assets.html',                  icon:'icon-assets',   glyph:'💼', title:'Account assets', desc:'' },
-    { href:'/futures.html',                 icon:'icon-orders',   glyph:'📋', title:'Order List',     desc:'' },
-  ],
+  { href:'/deposit.html',                 icon:'icon-deposit',  glyph:'💰', title:'Deposit',        desc:'' },
+  { href:'/withdraw.html',                icon:'icon-withdraw', glyph:'🏦', title:'Withdraw',       desc:'' },
+  { href:'/assets.html',                  icon:'icon-assets',   glyph:'💼', title:'Account assets', desc:'' },
+  { href:'/futures.html',                 icon:'icon-orders',   glyph:'📋', title:'Order List',     desc:'' },
+],
 };
 
 function buildDropdown(items) {

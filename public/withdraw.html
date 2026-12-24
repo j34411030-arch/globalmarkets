@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Withdraw</title>
+<link rel="stylesheet" href="/css/style.css?v=5">
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
+  <nav></nav>
+  <div class="nav-right"></div>
+</header>
+<div class="deposit-wrap">
+  <h2>Withdraw</h2>
+  <div class="form-group">
+    <label><span class="req">*</span> Withdraw Method</label>
+    <select id="method">
+      <option value="">Please select</option>
+      <option>USDT-TRC20</option>
+      <option>USDT-ERC20</option>
+      <option>BTC-Bitcoin</option>
+      <option>ETH-Ethereum</option>
+      <option>Bank Transfer</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label><span class="req">*</span> Withdraw Amount (USD)</label>
+    <input id="amount" type="number" placeholder="Enter withdraw amount" min="10">
+  </div>
+  <div class="form-group">
+    <label><span class="req">*</span> Receiving Address / Account</label>
+    <input id="address" placeholder="Enter wallet address or bank account">
+  </div>
+  <button class="auth-btn" onclick="doWithdraw()">Send Request</button>
+  <div class="deposit-list">
+    <h3 style="margin:20px 0 10px">Withdraw History</h3>
+    <table>
+      <thead><tr><th>Method</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead>
+      <tbody id="withList"><tr><td colspan="4">No Data</td></tr></tbody>
+    </table>
+    <div class="pagination"><select><option>10/page</option><option>20/page</option></select><button>&lt;</button><span>1</span><button>&gt;</button></div>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script>
+async function doWithdraw(){
+  if(!requireAuth())return;
+  const method=document.getElementById('method').value,
+        amount=parseFloat(document.getElementById('amount').value),
+        address=document.getElementById('address').value;
+  if(!method)return toast('Select withdraw method');
+  if(!amount||amount<10)return toast('Min amount 10');
+  if(!address)return toast('Enter receiving address');
+  await api('/api/withdraw',{method:'POST',body:{method,amount,address}});
+  toast('Withdraw request submitted');
+  document.getElementById('method').value='';
+  document.getElementById('amount').value='';
+  document.getElementById('address').value='';
+  loadWiths();
+  refreshUser();
+}
+async function loadWiths(){
+  const rows=await api('/api/withdraws');
+  const tb=document.getElementById('withList');
+  if(!rows.length){tb.innerHTML='<tr><td colspan="4">No Data</td></tr>';return;}
+  tb.innerHTML=rows.map(r=>`<tr><td>${r.method.replace(' (Withdraw)','')}</td><td>$${r.amount}</td><td class="status-${r.status}">${r.status}</td><td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('');
+}
+loadWiths();
+</script>
+</body>
+</html>

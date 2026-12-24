@@ -13,28 +13,42 @@ const pool = mysql.createPool({
   connectionLimit: 10,
 });
 
+// Run an ALTER but ignore "duplicate column" / "already exists" errors
+async function safeAlter(conn, sql) {
+  try { await conn.query(sql); }
+  catch (e) {
+    if (!/Duplicate column|already exists|Can't DROP/i.test(e.message)) {
+      console.warn('migration skip:', e.message);
+    }
+  }
+}
+
 async function initializeDatabase() {
+  let conn;
   try {
     const schemaPath = path.join(__dirname, 'schema.sql');
-    if (!fs.existsSync(schemaPath)) {
-      console.warn('⚠️ schema.sql not found, skipping auto-init.');
-      return;
-    }
-    const schema = fs.readFileSync(schemaPath, 'utf8');
-    const connection = await mysql.createConnection({
-      host: process.env.DB_HOST,
-      port: parseInt(process.env.DB_PORT),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-      multipleStatements: true,
+    if (!fs.existsSync(schemaPath)) { console.warn('⚠️ schema.sql missing'); return; }
+    conn = await mysql.createConnection({
+      host: process.env.DB_HOST, port: parseInt(process.env.DB_PORT),
+      user: process.env.DB_USER, password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME, multipleStatements: true,
     });
-    console.log('🔄 Initializing database tables...');
-    await connection.query(schema);
-    await connection.end();
-    console.log('✅ Database tables initialized successfully!');
-  } catch (error) {
-    console.error('❌ Database initialization failed:', error.message);
+    await conn.query(fs.readFileSync(schemaPath, 'utf8'));
+
+    // ⚠️ CREATE TABLE IF NOT EXISTS will NOT add columns to a table that
+    // already exists from an older schema. Patch them explicitly:
+    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN role ENUM('master_admin','admin','co_admin','user') DEFAULT 'user'`);
+    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN balance DECIMAL(20,6) DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN frozen  DECIMAL(20,6) DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN equity  DECIMAL(20,6) DEFAULT 0`);
+    // voucher base64 can blow past TEXT(64KB) -> widen to LONGTEXT
+    await safeAlter(conn, `ALTER TABLE deposits MODIFY voucher_url LONGTEXT`);
+
+    await conn.end();
+    console.log('✅ Database tables + columns ensured');
+  } catch (e) {
+    console.error('❌ DB init failed:', e.message);
+    try { if (conn) await conn.end(); } catch (_) {}
   }
 }
 

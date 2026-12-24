@@ -57,6 +57,7 @@ const FALLBACK_DATA = {
 };
 
 async function loadMarket(cat) {
+ async function loadMarket(cat) {
   const map = {
     crypto:'/api/market/crypto',
     forex:'/api/market/forex',
@@ -65,10 +66,11 @@ async function loadMarket(cat) {
     index:'/api/market/index',
     oil:'/api/market/oil'
   };
+  
   try {
     const r = await api(map[cat] || map.forex);
     if (!Array.isArray(r) || r.length === 0) {
-      console.warn('Empty market data for', cat, 'using fallback');
+      console.warn('Empty data for', cat);
       return FALLBACK_DATA[cat] || FALLBACK_DATA.forex;
     }
     return r.map(x => ({
@@ -83,7 +85,7 @@ async function loadMarket(cat) {
       prev: x.price * (1 - x.change / 100)
     }));
   } catch (e) {
-    console.error('Market API failed:', cat, e);
+    console.error('API failed for', cat, e);
     return FALLBACK_DATA[cat] || FALLBACK_DATA.forex;
   }
 }

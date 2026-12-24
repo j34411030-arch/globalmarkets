@@ -2,7 +2,7 @@ const FLAGS = {
   AUD:'🇦🇺', NZD:'🇳🇿', USD:'🇺🇸', EUR:'🇪🇺', GBP:'🇬🇧',
   CHF:'🇨🇭', JPY:'🇯🇵', HKD:'🇭🇰', CAD:'🇨🇦',
   XAU:'🥇', XAG:'🥈', BTC:'₿', ETH:'Ξ', SOL:'◎',
-  AAPL:'🍎', TSLA:'⚡', NVDA:'🖥️'
+  AAPL:'🍎', TSLA:'⚡', NVDA:'🖥️', WTI:'🛢️', BRENT:'🛢️'
 };
 
 function flagFor(c) {
@@ -44,6 +44,11 @@ const FALLBACK_DATA = {
     { c:'TSLA', f:'⚡', p:340.80, d:2, chg:-0.52, vol:82000000, turn:27945600000, base:340.80, prev:342.58 },
     { c:'NVDA', f:'🖥️', p:138.50, d:2, chg:1.20, vol:120000000, turn:16620000000, base:138.50, prev:136.86 },
   ],
+  oil: [
+    { c:'WTI', f:'🛢️', p:71.42, d:2, chg:0.85, vol:450000, turn:32139000, base:71.42, prev:70.82 },
+    { c:'BRENT', f:'🛢️', p:74.10, d:2, chg:-0.32, vol:380000, turn:28158000, base:74.10, prev:74.34 },
+    { c:'NATGAS', f:'🔥', p:2.85, d:3, chg:1.42, vol:520000, turn:1482000, base:2.85, prev:2.81 },
+  ],
   index: [
     { c:'US500', f:'📊', p:6052.3, d:1, chg:0.18, vol:0, turn:0, base:6052.3, prev:6041.41 },
     { c:'NAS100', f:'📈', p:21540, d:1, chg:0.42, vol:0, turn:0, base:21540, prev:21450.0 },
@@ -53,9 +58,12 @@ const FALLBACK_DATA = {
 
 async function loadMarket(cat) {
   const map = {
-    crypto:'/api/market/crypto', forex:'/api/market/forex',
-    metal:'/api/market/metal', stock:'/api/market/stock',
-    index:'/api/market/index', oil:'/api/market/stock'
+    crypto:'/api/market/crypto',
+    forex:'/api/market/forex',
+    metal:'/api/market/metal',
+    stock:'/api/market/stock',
+    index:'/api/market/index',
+    oil:'/api/market/oil'
   };
   try {
     const r = await api(map[cat] || map.forex);
@@ -64,11 +72,15 @@ async function loadMarket(cat) {
       return FALLBACK_DATA[cat] || FALLBACK_DATA.forex;
     }
     return r.map(x => ({
-      c: x.symbol || x.c, f: flagFor(x.symbol || x.c),
-      p: x.price, d: x.price > 100 ? 2 : (x.price > 10 ? 3 : 5),
-      chg: x.change, vol: x.volume || 0,
+      c: x.symbol || x.c,
+      f: flagFor(x.symbol || x.c),
+      p: x.price,
+      d: x.price > 100 ? 2 : (x.price > 10 ? 3 : 5),
+      chg: x.change,
+      vol: x.volume || 0,
       turn: (x.volume || 0) * x.price || 0,
-      base: x.price, prev: x.price * (1 - x.change / 100)
+      base: x.price,
+      prev: x.price * (1 - x.change / 100)
     }));
   } catch (e) {
     console.error('Market API failed:', cat, e);

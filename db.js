@@ -41,6 +41,9 @@ async function initializeDatabase() {
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN balance DECIMAL(20,6) DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN frozen  DECIMAL(20,6) DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE users  ADD COLUMN equity  DECIMAL(20,6) DEFAULT 0`);
+// Fix: change amount from VARCHAR to DECIMAL so arithmetic works
+	await safeAlter(conn, `ALTER TABLE deposits MODIFY amount DECIMAL(20,6) NOT NULL DEFAULT 0`);
+	await safeAlter(conn, `ALTER TABLE deposits MODIFY user_id INT NOT NULL`);	
     // voucher base64 can blow past TEXT(64KB) -> widen to LONGTEXT
     await safeAlter(conn, `ALTER TABLE deposits MODIFY voucher_url LONGTEXT`);
 

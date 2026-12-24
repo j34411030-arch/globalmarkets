@@ -3,34 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Trading</title>
-<link rel="stylesheet" href="/css/style.css?v=2">
+<link rel="stylesheet" href="/css/style.css?v=6">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 </head>
 <body>
 <header>
   <div class="logo" onclick="location.href='/'">▲ GlobalMarkets</div>
-  <nav>
-    <a href="/">Market</a>
-    
-    <a>Contract Trading ▾<div class="dropdown">
-      <a href="/trade.html?cat=forex" class="dropdown-item"><div class="icon icon-fx">💲</div><div class="text"><b>FX</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=metal" class="dropdown-item"><div class="icon icon-metal">🥇</div><div class="text"><b>Precious Metals</b><span>Started the blockchain revolution with scarcity and store of value.</span></div></a>
-      <a href="/trade.html?cat=oil" class="dropdown-item"><div class="icon icon-energy">🛢️</div><div class="text"><b>Energy</b><span>High growth potential, the premier destination for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=stock" class="dropdown-item"><div class="icon icon-stock">🇺🇸</div><div class="text"><b>US Stocks</b><span>High growth potential, the preferred place for capital appreciation.</span></div></a>
-      <a href="/trade.html?cat=crypto" class="dropdown-item"><div class="icon icon-crypto">₿</div><div class="text"><b>Cryptocurrency</b><span>High growth value, buy with confidence, no loss</span></div></a>
-      <a href="/trade.html?cat=index" class="dropdown-item"><div class="icon icon-index">📊</div><div class="text"><b>Indices</b><span>Master the future trend of index market</span></div></a>
-    </div></a>
-    <a>Finance ▾<div class="dropdown">
-      <a href="/subscription.html" class="dropdown-item"><div class="icon icon-crypto">📑</div><div class="text"><b>Subscription</b><span>AI supercomputing selected wealth management products</span></div></a>
-    </div></a>
-    <a>Assets ▾<div class="dropdown">
-      <a href="/deposit.html" class="dropdown-item"><div class="icon icon-deposit">💰</div><div class="text"><b>Deposit</b></div></a>
-      <a href="/deposit.html?mode=withdraw" class="dropdown-item"><div class="icon icon-withdraw">🏦</div><div class="text"><b>Withdraw</b></div></a>
-      <a href="/assets.html" class="dropdown-item"><div class="icon icon-assets">💼</div><div class="text"><b>Account assets</b></div></a>
-      <a href="/futures.html" class="dropdown-item"><div class="icon icon-orders">📋</div><div class="text"><b>Order List</b></div></a>
-    </div></a>
-  </nav>
+  <nav></nav>
   <div class="nav-right"></div>
 </header>
 <div class="wrap">
@@ -108,13 +88,44 @@
 <script src="/js/app.js"></script>
 <script src="/js/market.js"></script>
 <script>
-const sym=new URLSearchParams(location.search).get('sym')||'BTCUSDT';
+const params=new URLSearchParams(location.search);
+const sym=params.get('sym');
+const catParam=params.get('cat');
+const CATS=['crypto','forex','metal','stock','oil','index'];
 let curPrice=0,candles=[],lots=1,selDur=30;
 const DURS=[[30,20],[60,25],[90,35],[180,45],[360,55],[520,65],[630,75],[780,85],[910,95]];
+const marketCache={};
+
+async function getMarket(c){
+  if(marketCache[c]) return marketCache[c];
+  marketCache[c]=await loadMarket(c);
+  return marketCache[c];
+}
+
+/* ✅ FIX: search the symbol across ALL categories, then honor ?cat=, then default */
+async function findItem(){
+  if(sym){
+    for(const c of CATS){
+      const list=await getMarket(c);
+      const hit=list.find(x=>x.c===sym);
+      if(hit) return hit;
+    }
+  }
+  if(catParam && CATS.includes(catParam)){
+    const list=await getMarket(catParam);
+    if(list.length) return list[0];
+  }
+  const c=await getMarket('crypto');
+  return c.find(x=>x.c==='BTCUSDT')||c[0];
+}
+
+function setFunds(){
+  const el=document.getElementById('funds');
+  if(el) el.textContent='$'+(((USER&&USER.balance)||0)).toFixed(2);
+}
+
 async function load(){
-  const all=await loadMarket('crypto');
-  let item=all.find(x=>x.c===sym);
-  if(!item){const m=await loadMarket('forex');item=m.find(x=>x.c===sym)||m[0];}
+  const item=await findItem();
   curPrice=item.p;
   document.getElementById('tFlag').textContent=item.f;
   document.getElementById('tSym').textContent=item.c+' ▾';
@@ -124,13 +135,15 @@ async function load(){
   document.getElementById('sOpen').textContent=(item.prev*1.0004).toFixed(item.d);
   document.getElementById('sHigh').textContent=(Math.max(item.p,item.prev)*1.001).toFixed(item.d);
   document.getElementById('sLow').textContent=(Math.min(item.p,item.prev)*0.999).toFixed(item.d);
+  document.getElementById('sVol').textContent=item.vol||0;
+  document.getElementById('sTurn').textContent=item.turn?item.turn.toLocaleString():'--';
   candles=buildChart(document.getElementById('chart'),item.c,item.p);
   renderBook();renderTx();renderDurations();
-  if(USER)document.getElementById('funds').textContent='$'+(USER.balance||0).toFixed(2);
+  setFunds();
 }
+
 function renderBook(){
-  const step=curPrice*0.00004;
-  let sells='',buys='';
+  const step=curPrice*0.00004;let sells='',buys='';
   for(let i=5;i>=1;i--){const p=curPrice+step*i,q=Math.random()*8;sells+=`<div class="ob-row sell"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
   for(let i=1;i<=5;i++){const p=curPrice-step*i,q=Math.random()*8;buys+=`<div class="ob-row buy"><div class="bar" style="width:${q*10}%"></div><span>${p.toFixed(5)}</span><span>${q.toFixed(4)}</span></div>`;}
   document.getElementById('sells').innerHTML=sells;
@@ -158,8 +171,8 @@ function chLots(n){lots=Math.max(1,lots+n);document.getElementById('lots').textC
 async function place(dir){
   if(!requireAuth())return;
   if((USER.balance||0)<1010)return toast('Insufficient balance');
-  await api('/api/order',{method:'POST',body:{order_type:'contract',symbol:sym,direction:dir,price:curPrice,quantity:lots}});
-  toast(dir.toUpperCase()+' '+lots+' lot(s) of '+sym);
+  await api('/api/order',{method:'POST',body:{order_type:'contract',symbol:document.getElementById('tSym').textContent.replace(' ▾',''),direction:dir,price:curPrice,quantity:lots}});
+  toast(dir.toUpperCase()+' '+lots+' lot(s)');
 }
 async function optTrade(dir){
   if(!requireAuth())return;

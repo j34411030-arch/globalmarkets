@@ -3,12 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <title>GlobalMarkets — Admin Panel</title>
-<link rel="stylesheet" href="/css/style.css?v=7">
+<link rel="stylesheet" href="/css/style.css?v=10">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 <style>
 .error-box{background:#fee;border:1px solid #fcc;border-radius:8px;padding:16px;margin:20px 0;color:#c33}
-.debug-box{background:#f0f8ff;border:1px solid #bdf;border-radius:8px;padding:16px;margin:20px 0;font-family:monospace;font-size:12px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -49,7 +48,10 @@
     <div class="admin-section" id="sec-users">
       <h3 style="margin-bottom:12px">User Management</h3>
       <input id="userSearch" placeholder="Search users..." style="padding:8px 12px;border:1px solid #ddd;border-radius:6px;margin-bottom:12px;width:260px" oninput="filterUsers()">
-      <table class="admin-table"><thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Balance</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="userBody"></tbody></table>
+      <table class="admin-table"><thead><tr>
+        <th>ID</th><th>Username</th><th>Email</th><th>Balance</th><th>NXCT</th>
+        <th>Profit Mode</th><th>Role</th><th>NXCT Edit</th><th>Actions</th>
+      </tr></thead><tbody id="userBody"></tbody></table>
     </div>
     <div class="admin-section" id="sec-deposits">
       <h3 style="margin-bottom:12px">Deposit Approvals</h3>
@@ -67,35 +69,26 @@
 </div>
 <script src="/js/app.js"></script>
 <script>
-// Guard: must be logged in AND admin
-if(!requireAuth()){
-  setTimeout(()=>location.href='/login.html',500);
-} else if(!isAdmin()){
+if(!requireAuth()){setTimeout(()=>location.href='/login.html',500);}
+if(!isAdmin()){
   document.getElementById('adminContent').innerHTML=`
     <div style="text-align:center;padding:60px 20px">
       <h2 style="color:#ea3943;margin-bottom:16px">🚫 Access Denied</h2>
       <p style="color:#666;margin-bottom:20px">Your account doesn't have admin privileges.</p>
       <p style="color:#888;font-size:13px;margin-bottom:12px">Your role: <b>${USER.role||'user'}</b></p>
-      <p style="color:#888;font-size:13px;margin-bottom:24px">Username: <b>${USER.username}</b> (ID: ${USER.id})</p>
       <button onclick="forceRefreshRole()" style="background:#f7d718;padding:10px 20px;border:none;border-radius:20px;font-weight:600;cursor:pointer;margin-right:10px">🔄 Refresh Role</button>
       <a href="/" style="background:#eee;padding:10px 20px;border-radius:20px;text-decoration:none;color:#111;font-weight:600">← Back to Home</a>
     </div>`;
 }
 
-async function forceRefreshRole(){
-  const u=await api('/api/me');
-  if(u && u.role){
-    USER=u;
-    localStorage.setItem('user',JSON.stringify(u));
-    toast('Role refreshed: '+u.role);
-    setTimeout(()=>location.reload(),1000);
-  } else {
-    toast('Failed to refresh. Please logout and login again.');
-  }
-}
-
 document.getElementById('adminRole').textContent='('+(USER.role||'')+')';
 let chartInstances={};
+
+async function forceRefreshRole(){
+  const u=await api('/api/me');
+  if(u && u.role){ USER=u; localStorage.setItem('user',JSON.stringify(u)); toast('Role refreshed: '+u.role); setTimeout(()=>location.reload(),1000); }
+  else toast('Failed. Logout and login again.');
+}
 
 function showSection(name,el){
   document.querySelectorAll('.admin-section').forEach(s=>s.classList.remove('active'));
@@ -106,46 +99,30 @@ function showSection(name,el){
   if(name==='dashboard')renderCharts();
 }
 
-function showError(msg, data){
-  const c=document.getElementById('errorContainer');
-  c.innerHTML=`<div class="error-box"><b>⚠️ Error loading data:</b><br>${msg}</div>
-    ${data?`<div class="debug-box">${JSON.stringify(data,null,2)}</div>`:''}
+function showError(msg){
+  document.getElementById('errorContainer').innerHTML=`<div class="error-box"><b>⚠️ Error loading data:</b><br>${msg}</div>
     <button onclick="forceRefreshRole()" style="background:#f7d718;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-weight:600">🔄 Refresh Role & Retry</button>`;
 }
 
 async function loadAll(){
   try {
-    console.log('🔄 Loading admin data...');
     const [stats, users, deps, orders] = await Promise.all([
-      api('/api/admin/stats'),
-      api('/api/admin/users'),
-      api('/api/admin/deposits'),
-      api('/api/admin/orders')
+      api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/deposits'), api('/api/admin/orders')
     ]);
-    
-    // Check for errors in responses
-    if(stats.error){ throw new Error('Stats: '+stats.error); }
-    if(users.error){ throw new Error('Users: '+users.error); }
-    
-    console.log('✅ Stats:', stats);
-    console.log('✅ Users:', users);
-    console.log('✅ Deposits:', deps);
-    console.log('✅ Orders:', orders);
-    
+    if(stats.error) throw new Error('Stats: '+stats.error);
+    if(users.error) throw new Error('Users: '+users.error);
+
     document.getElementById('errorContainer').innerHTML='';
     document.getElementById('statUsers').textContent=stats.totalUsers||0;
     document.getElementById('statPendDep').textContent=stats.pendingDeposits||0;
     document.getElementById('statAppDep').textContent=stats.totalDeposits||0;
     document.getElementById('statOrders').textContent=stats.totalOrders||0;
-    
+
     renderUsers(users);
     renderDeps(deps);
     renderOrders(orders);
     renderCharts(stats);
-  } catch(e) {
-    console.error('❌ Admin load failed:', e);
-    showError(e.message);
-  }
+  } catch(e) { console.error(e); showError(e.message); }
 }
 
 function renderCharts(stats){
@@ -163,28 +140,50 @@ let allUsers=[];
 function renderUsers(users){
   allUsers=users||[];
   const tb=document.getElementById('userBody');
-  if(!allUsers.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:#999">No users found</td></tr>';return;}
+  if(!allUsers.length){tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:#999">No users found</td></tr>';return;}
   tb.innerHTML=allUsers.map(u=>`<tr>
     <td>${u.id}</td>
     <td><b>${u.username}</b></td>
     <td>${u.email||'—'}</td>
     <td>$${Number(u.balance||0).toFixed(2)}</td>
+    <td>${Number(u.nxct_balance||0).toFixed(0)}</td>
+    <td>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" ${u.always_profit==1?'checked':''} onchange="toggleProfit(${u.id}, this.checked)" ${!isMaster()?'disabled':''}>
+        <span style="font-size:12px;color:${u.always_profit==1?'#0ecb81':'#888'}">${u.always_profit==1?'✅ Profit Only':'⚖️ Normal'}</span>
+      </label>
+    </td>
     <td><select class="role-select" onchange="promoteUser(${u.id}, this.value)" ${!isMaster()?'disabled':''}>
       <option value="user" ${u.role==='user'?'selected':''}>user</option>
       <option value="co_admin" ${u.role==='co_admin'?'selected':''}>co_admin</option>
       <option value="admin" ${u.role==='admin'?'selected':''}>admin</option>
       <option value="master_admin" ${u.role==='master_admin'?'selected':''}>master_admin</option>
     </select></td>
-    <td>${new Date(u.created_at).toLocaleDateString()}</td>
+    <td><input type="number" value="${Number(u.nxct_balance||0).toFixed(0)}" style="width:100px;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:12px" onchange="setNxct(${u.id}, this.value)" ${!isMaster()?'disabled':''}></td>
     <td>${isMaster()&&u.id!==USER.id?`<button class="admin-btn delete" onclick="delUser(${u.id})">Delete</button>`:''}</td>
   </tr>`).join('');
 }
+
 function filterUsers(){const q=document.getElementById('userSearch').value.toLowerCase();renderUsers(allUsers.filter(u=>u.username.toLowerCase().includes(q)||(u.email||'').toLowerCase().includes(q)));}
+
 async function promoteUser(id,role){
-  if(!isMaster())return toast('Only master_admin can promote users');
+  if(!isMaster())return toast('Only master_admin can promote');
   const r=await api('/api/admin/promote/'+id,{method:'PUT',body:{role}});
   if(r.error){toast(r.error);loadAll();return;}
   toast('User promoted to '+role);loadAll();
+}
+async function toggleProfit(id, checked){
+  if(!isMaster())return toast('Only master_admin can toggle');
+  const r=await api('/api/admin/users/'+id+'/profit-toggle',{method:'PUT',body:{always_profit:checked?1:0}});
+  if(r.error){toast(r.error);loadAll();return;}
+  toast(`User ${checked?'now ALWAYS profits':'set to normal (can lose)'}`);
+  loadAll();
+}
+async function setNxct(id, val){
+  if(!isMaster())return toast('Only master_admin can set NXCT');
+  const r=await api('/api/admin/users/'+id+'/nxct',{method:'PUT',body:{nxct_balance:Number(val)||0}});
+  if(r.error){toast(r.error);loadAll();return;}
+  toast(`NXCT balance set to ${val}`);
 }
 async function delUser(id){if(!confirm('Delete this user?'))return;await api('/api/admin/users/'+id,{method:'DELETE'});toast('User deleted');loadAll();}
 
@@ -192,9 +191,7 @@ function renderDeps(deps){
   const tb=document.getElementById('depBody');
   if(!deps||!deps.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:#999">No deposits found</td></tr>';return;}
   tb.innerHTML=deps.map(d=>`<tr>
-    <td>${d.id}</td>
-    <td>${d.username}</td>
-    <td>${d.method}</td>
+    <td>${d.id}</td><td>${d.username}</td><td>${d.method}</td>
     <td><b>$${Number(d.amount||0).toFixed(2)}</b></td>
     <td>${d.voucher_url?`<a href="${d.voucher_url}" target="_blank" style="color:#00a651">View</a>`:'—'}</td>
     <td><span class="status-${d.status}" style="font-weight:600">${d.status}</span></td>
@@ -207,13 +204,21 @@ async function approveDep(id,status){await api('/api/admin/deposits/'+id+'/statu
 function renderOrders(orders){
   const tb=document.getElementById('ordBody');
   if(!orders||!orders.length){tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:#999">No orders found</td></tr>';return;}
-  tb.innerHTML=orders.map(o=>`<tr><td>${o.id}</td><td>${o.username}</td><td>${o.order_type}</td><td>${o.symbol}</td><td>${o.direction}</td><td>${o.price||'—'}</td><td>${o.quantity}</td><td>${o.status}</td><td>${new Date(o.created_at).toLocaleString()}</td></tr>`).join('');
+  tb.innerHTML=orders.map(o=>`<tr>
+    <td>${o.id}</td><td>${o.username}</td><td>${o.order_type}</td><td>${o.symbol}</td>
+    <td>${o.direction}</td><td>${o.price||'—'}</td><td>${o.quantity}</td>
+    <td>${o.status}</td><td>${new Date(o.created_at).toLocaleString()}</td>
+  </tr>`).join('');
 }
 
 async function loadAdminChat(){
   const msgs=await api('/api/chat');
   const box=document.getElementById('adminChatBox');
-  box.innerHTML=msgs?.map(m=>`<div class="chat-msg ${m.is_admin?'admin':''}" data-msgid="${m.id}" style="margin-bottom:10px;padding:10px;background:#fff;border-radius:8px;border:1px solid #eee"><div class="chat-meta"><b>${escapeHtml(m.username)}</b> ${m.is_admin?'<span class="admin-tag">ADMIN</span>':''} <span>${new Date(m.created_at).toLocaleString()}</span></div><div class="chat-text">${escapeHtml(m.message)}</div>${isAdmin()?`<button class="chat-del" onclick="socket.emit('chat:delete',${m.id});setTimeout(loadAdminChat,200)">🗑</button>`:''}</div>`).join('')||'<div style="text-align:center;color:#999;padding:40px">No messages yet</div>';
+  box.innerHTML=msgs?.map(m=>`<div class="chat-msg ${m.is_admin?'admin':''}" data-msgid="${m.id}" style="margin-bottom:10px;padding:10px;background:#fff;border-radius:8px;border:1px solid #eee">
+    <div class="chat-meta"><b>${escapeHtml(m.username)}</b> ${m.is_admin?'<span class="admin-tag">ADMIN</span>':''} <span>${new Date(m.created_at).toLocaleString()}</span></div>
+    <div class="chat-text">${escapeHtml(m.message)}</div>
+    ${isAdmin()?`<button class="chat-del" onclick="socket.emit('chat:delete',${m.id});setTimeout(loadAdminChat,200)">🗑</button>`:''}
+  </div>`).join('')||'<div style="text-align:center;color:#999;padding:40px">No messages yet</div>';
   box.scrollTop=box.scrollHeight;
 }
 

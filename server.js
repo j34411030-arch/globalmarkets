@@ -17,6 +17,7 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static('public'));
 
+// Email
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
   port: parseInt(process.env.SMTP_PORT),
@@ -50,33 +51,36 @@ function depositEmail(user, dep, status) {
     </div></div>`;
 }
 
+// Auth middleware
 const auth = (req, res, next) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
   try { req.user = jwt.verify(token, process.env.JWT_SECRET); next(); }
   catch { res.status(401).json({ error: 'Invalid token' }); }
 };
+
+// Role middleware - checks DB for fresh role
 const requireRole = (...roles) => async (req, res, next) => {
   try {
     const [rows] = await db.execute('SELECT role FROM users WHERE id = ?', [req.user.id]);
     if (!rows.length) return res.status(403).json({ error: 'User not found' });
-    req.user.role = rows[0].role;                 // sync fresh role
-    if (!roles.includes(rows[0].role)) return res.status(403).json({ error: 'Forbidden' });
+    req.user.role = rows[0].role;
+    if (!roles.includes(rows[0].role)) return res.status(403).json({ error: 'Forbidden: insufficient role' });
     next();
   } catch (e) { res.status(500).json({ error: e.message }); }
 };
 
+// ============ AUTH ROUTES ============
 app.post('/api/register', async (req, res) => {
   const { username, email, password } = req.body;
   const hash = await bcrypt.hash(password, 10);
   try {
     const [r] = await db.execute('INSERT INTO users (username,email,password) VALUES (?,?,?)', [username, email, hash]);
     const [[count]] = await db.execute('SELECT COUNT(*) c FROM users');
-const isMaster = process.env.MASTER_ADMIN_USERNAME && username === process.env.MASTER_ADMIN_USERNAME;
-// First user OR matching MASTER_ADMIN_USERNAME becomes master_admin
-const role = (count.c <= 1 || isMaster) ? 'master_admin' : 'user';
-await db.execute('UPDATE users SET role=? WHERE id=?', [role, r.insertId]);
-    sendEmail(email, 'Welcome to GlobalMarkets!', `<div style="font-family:Arial;padding:20px"><h2 style="color:#00a651">Welcome, ${username}!</h2><p>Your account is ready.</p><a href="${process.env.SITE_URL}/trade.html" style="background:#f7d718;padding:10px 20px;border-radius:20px;text-decoration:none;color:#111;font-weight:700">Start Trading</a></div>`);
+    const isMaster = process.env.MASTER_ADMIN_USERNAME && username === process.env.MASTER_ADMIN_USERNAME;
+    const role = (count.c <= 1 || isMaster) ? 'master_admin' : 'user';
+    await db.execute('UPDATE users SET role=? WHERE id=?', [role, r.insertId]);
+    sendEmail(email, 'Welcome to GlobalMarkets!', `<div style="font-family:Arial;padding:20px"><h2 style="color:#00a651">Welcome, ${username}!</h2><p>Your account is ready.</p></div>`);
     res.json({ ok: true, id: r.insertId, role });
   } catch (e) { res.status(400).json({ error: 'User exists' }); }
 });
@@ -96,9 +100,9 @@ app.get('/api/me', auth, async (req, res) => {
   res.json(rows[0]);
 });
 
+// ============ ADMIN ROUTES ============
 app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   try {
-    console.log('Admin stats requested by:', req.user.username);
     const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
     const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
     const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
@@ -107,116 +111,176 @@ app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin')
     const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
     const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
     const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
-    
-    const result = {
-      totalUsers: users.c,
-      totalDeposits: deps.c,
-      totalDepositVolume: Number(deps.s),
-      pendingDeposits: pendDep.c,
-      totalOrders: ords.c,
+    res.json({
+      totalUsers: users.c, totalDeposits: deps.c, totalDepositVolume: Number(deps.s),
+      pendingDeposits: pendDep.c, totalOrders: ords.c,
       roles: roles.map(r => ({ name: r.role, count: r.c })),
-      dailyUsers,
-      dailyDeps,
-      topSymbols
-    };
-    
-    console.log('Admin stats result:', result);
-    res.json(result);
-  } catch (e) {
-    console.error('Admin stats error:', e);
-    res.status(500).json({ error: e.message });
-  }
+      dailyUsers, dailyDeps, topSymbols
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/admin/stats', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
   try {
-    console.log('Admin stats requested by:', req.user.username);
-    const [[users]] = await db.execute('SELECT COUNT(*) c FROM users');
-    const [[deps]] = await db.execute('SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM deposits WHERE status="approved"');
-    const [[pendDep]] = await db.execute('SELECT COUNT(*) c FROM deposits WHERE status="pending"');
-    const [[ords]] = await db.execute('SELECT COUNT(*) c FROM orders');
-    const [roles] = await db.execute('SELECT role, COUNT(*) c FROM users GROUP BY role');
-    const [dailyUsers] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
-    const [dailyDeps] = await db.execute(`SELECT DATE(created_at) d, COUNT(*) c, SUM(amount) s FROM deposits WHERE status='approved' AND created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(created_at) ORDER BY d`);
-    const [topSymbols] = await db.execute(`SELECT symbol, COUNT(*) c FROM orders GROUP BY symbol ORDER BY c DESC LIMIT 8`);
-    
-    const result = {
-      totalUsers: users.c,
-      totalDeposits: deps.c,
-      totalDepositVolume: Number(deps.s),
-      pendingDeposits: pendDep.c,
-      totalOrders: ords.c,
-      roles: roles.map(r => ({ name: r.role, count: r.c })),
-      dailyUsers,
-      dailyDeps,
-      topSymbols
-    };
-    
-    console.log('Admin stats result:', result);
-    res.json(result);
-  } catch (e) {
-    console.error('Admin stats error:', e);
-    res.status(500).json({ error: e.message });
-  }
+    const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/chat', async (req, res) => {
-  const since = req.query.since || '1970-01-01';
-  const [rows] = await db.execute('SELECT * FROM chats WHERE created_at > ? ORDER BY id ASC LIMIT 200', [since]);
-  res.json(rows);
-});
-app.post('/api/chat', auth, async (req, res) => {
-  const { message } = req.body;
-  if (!message || !message.trim()) return res.status(400).json({ error: 'Empty' });
-  const [r] = await db.execute('INSERT INTO chats (user_id,username,role,message,is_admin) VALUES (?,?,?,?,?)',
-    [req.user.id, req.user.username, req.user.role, message.trim(), req.user.role !== 'user' ? 1 : 0]);
-  io.emit('chat:message', { id: r.insertId, user_id: req.user.id, username: req.user.username, role: req.user.role, message: message.trim(), is_admin: req.user.role !== 'user' ? 1 : 0, created_at: new Date().toISOString() });
-  res.json({ ok: true, id: r.insertId });
-});
-app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
-  await db.execute('DELETE FROM chats WHERE id=?', [req.params.id]);
-  io.emit('chat:deleted', { id: parseInt(req.params.id) });
-  res.json({ ok: true });
+app.get('/api/admin/deposits', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  try {
+    const [rows] = await db.execute(`SELECT d.*, u.username, u.email FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.id DESC`);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/admin/orders', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  try {
+    const [rows] = await db.execute(`SELECT o.*, u.username FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC`);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/users/:id/role', auth, requireRole('master_admin'), async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+    if (req.user.id === parseInt(req.params.id) && req.user.role === 'master_admin' && role !== 'master_admin')
+      return res.status(400).json({ error: 'Cannot demote yourself' });
+    await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/promote/:id', auth, requireRole('master_admin'), async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+    await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/admin/users/:id', auth, requireRole('master_admin'), async (req, res) => {
+  try {
+    if (parseInt(req.params.id) === req.user.id) return res.status(400).json({ error: 'Cannot delete yourself' });
+    await db.execute('DELETE FROM users WHERE id=?', [req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/deposits/:id/status', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  try {
+    const { status } = req.body;
+    const [deps] = await db.execute('SELECT d.*, u.email, u.username FROM deposits d JOIN users u ON u.id=d.user_id WHERE d.id=?', [req.params.id]);
+    if (!deps.length) return res.status(404).json({ error: 'Not found' });
+    const dep = deps[0];
+    if (status === 'approved' && dep.status === 'pending') {
+      await db.execute('UPDATE users SET balance = balance + ? WHERE id = ?', [dep.amount, dep.user_id]);
+      const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [dep.user_id]);
+      const bal = u[0].balance;
+      await db.execute('INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+        [dep.user_id, 'System', 'Deposit', dep.method, dep.amount, bal, bal]);
+    }
+    await db.execute('UPDATE deposits SET status=? WHERE id=?', [status, req.params.id]);
+    if (dep.email) sendEmail(dep.email, `Deposit ${status === 'approved' ? 'Approved ✅' : 'Rejected ❌'}`, depositEmail(dep, dep, status));
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ============ USER ROUTES ============
 app.post('/api/deposit', auth, async (req, res) => {
   try {
     const { method, amount, voucher_url } = req.body;
     if (!method || !amount) return res.status(400).json({ error: 'Method and amount required' });
-    await db.execute(
-      'INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
-      [req.user.id, method, amount, voucher_url || '', 'pending']
-    );
-    console.log('✓ deposit saved for user', req.user.id, 'amount', amount);
+    await db.execute('INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
+      [req.user.id, method, amount, voucher_url || '', 'pending']);
     res.json({ ok: true });
-  } catch (e) {
-    console.error('✗ deposit failed:', e.message);
-    res.status(500).json({ error: e.message });
-  }
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
 app.get('/api/deposits', auth, async (req, res) => {
-  const [rows] = await db.execute('SELECT * FROM deposits WHERE user_id=? ORDER BY id DESC', [req.user.id]);
-  res.json(rows);
+  try {
+    const [rows] = await db.execute('SELECT * FROM deposits WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+app.post('/api/withdraw', auth, async (req, res) => {
+  try {
+    const { method, amount, address } = req.body;
+    if (!method || !amount || amount <= 0) return res.status(400).json({ error: 'Invalid request' });
+    if (amount > (USER.balance || 0)) return res.status(400).json({ error: 'Insufficient balance' });
+    await db.execute('UPDATE users SET balance = balance - ? WHERE id = ?', [amount, req.user.id]);
+    await db.execute('INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
+      [req.user.id, method + ' (Withdraw)', amount, address || '', 'pending']);
+    const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [req.user.id]);
+    const bal = u[0].balance;
+    await db.execute('INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
+      [req.user.id, 'System', 'Withdraw', method, -amount, bal, bal]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/withdraws', auth, async (req, res) => {
+  try {
+    const [rows] = await db.execute("SELECT * FROM deposits WHERE user_id=? AND method LIKE '%Withdraw%' ORDER BY id DESC", [req.user.id]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/flow', auth, async (req, res) => {
-  const [rows] = await db.execute('SELECT * FROM flow_records WHERE user_id=? ORDER BY id DESC', [req.user.id]);
-  res.json(rows);
+  try {
+    const [rows] = await db.execute('SELECT * FROM flow_records WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
 app.post('/api/order', auth, async (req, res) => {
   try {
     const { order_type, symbol, direction, price, quantity } = req.body;
-    await db.execute(
-      'INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity) VALUES (?,?,?,?,?,?)',
-      [req.user.id, order_type, symbol, direction, price, quantity]
-    );
+    await db.execute('INSERT INTO orders (user_id,order_type,symbol,direction,price,quantity) VALUES (?,?,?,?,?,?)',
+      [req.user.id, order_type, symbol, direction, price, quantity]);
     res.json({ ok: true });
-  } catch (e) { console.error('✗ order failed:', e.message); res.status(500).json({ error: e.message }); }
-});
-app.get('/api/orders', auth, async (req, res) => {
-  const [rows] = await db.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [req.user.id]);
-  res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/orders', auth, async (req, res) => {
+  try {
+    const [rows] = await db.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [req.user.id]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ============ CHAT ROUTES ============
+app.get('/api/chat', async (req, res) => {
+  try {
+    const since = req.query.since || '1970-01-01';
+    const [rows] = await db.execute('SELECT * FROM chats WHERE created_at > ? ORDER BY id ASC LIMIT 200', [since]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/chat', auth, async (req, res) => {
+  try {
+    const { message } = req.body;
+    if (!message || !message.trim()) return res.status(400).json({ error: 'Empty' });
+    const [r] = await db.execute('INSERT INTO chats (user_id,username,role,message,is_admin) VALUES (?,?,?,?,?)',
+      [req.user.id, req.user.username, req.user.role, message.trim(), req.user.role !== 'user' ? 1 : 0]);
+    io.emit('chat:message', { id: r.insertId, user_id: req.user.id, username: req.user.username, role: req.user.role, message: message.trim(), is_admin: req.user.role !== 'user' ? 1 : 0, created_at: new Date().toISOString() });
+    res.json({ ok: true, id: r.insertId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/chat/:id', auth, requireRole('master_admin','admin','co_admin'), async (req, res) => {
+  try {
+    await db.execute('DELETE FROM chats WHERE id=?', [req.params.id]);
+    io.emit('chat:deleted', { id: parseInt(req.params.id) });
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ============ MARKET DATA ============
 app.get('/api/market/crypto', async (req, res) => {
   try {
     const r = await fetch('https://api.binance.com/api/v3/ticker/24hr');
@@ -227,9 +291,9 @@ app.get('/api/market/crypto', async (req, res) => {
     })));
   } catch { res.json([]); }
 });
-app.get('/api/market/forex', async (req, res) => {
-  // Always return fallback data — Frankfurter API often fails due to CORS/rate limits
-  const fallback = [
+
+app.get('/api/market/forex', (req, res) => {
+  res.json([
     { symbol:'AUDJPY', price:104.78, change:0.55, volume:5400 },
     { symbol:'NZDJPY', price:86.686, change:0.46, volume:3200 },
     { symbol:'AUDCHF', price:0.56186, change:0.39, volume:2100 },
@@ -243,13 +307,15 @@ app.get('/api/market/forex', async (req, res) => {
     { symbol:'USDCHF', price:0.86697, change:-0.164, volume:4800 },
     { symbol:'CADCHF', price:0.60138, change:-0.14, volume:1800 },
     { symbol:'GBPAUD', price:1.97242, change:-0.2, volume:2400 },
-  ];
-  res.json(fallback);
+  ]);
 });
-app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, high:3690.04, low:3643.79, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, high:41.80, low:40.90, volume:98400 }]));
+
+app.get('/api/market/metal', (req, res) => res.json([{ symbol:'XAUUSD', price:3659.20, change:0.06, volume:223540 }, { symbol:'XAGUSD', price:41.23, change:0.12, volume:98400 }]));
 app.get('/api/market/stock', (req, res) => res.json([{ symbol:'AAPL', price:245.12, change:0.34, volume:54000000 }, { symbol:'TSLA', price:340.80, change:-0.52, volume:82000000 }, { symbol:'NVDA', price:138.50, change:1.20, volume:120000000 }]));
+app.get('/api/market/oil', (req, res) => res.json([{ symbol:'WTI', price:71.42, change:0.85, volume:450000 }, { symbol:'BRENT', price:74.10, change:-0.32, volume:380000 }, { symbol:'NATGAS', price:2.85, change:1.42, volume:520000 }]));
 app.get('/api/market/index', (req, res) => res.json([{ symbol:'US500', price:6052.3, change:0.18 }, { symbol:'NAS100', price:21540, change:0.42 }, { symbol:'GER40', price:19250, change:-0.11 }]));
 
+// ============ WEBSOCKET ============
 io.use((socket, next) => {
   const token = socket.handshake.auth.token;
   if (!token) return next(new Error('Unauthorized'));
@@ -274,6 +340,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => console.log('❌ Disconnected:', socket.user.username));
 });
 
+// ============ START ============
 async function startServer() {
   await initializeDatabase();
   const PORT = process.env.PORT || 3000;
@@ -283,44 +350,4 @@ async function startServer() {
 startServer().catch(err => {
   console.error('Failed to start server:', err);
   process.exit(1);
-});
-
-// Add after the existing market endpoints (around line 200)
-
-app.get('/api/market/oil', (req, res) => {
-  res.json([
-    { symbol:'WTI', price:71.42, change:0.85, high:72.10, low:70.80, volume:450000 },
-    { symbol:'BRENT', price:74.10, change:-0.32, high:74.50, low:73.80, volume:380000 },
-    { symbol:'NATGAS', price:2.85, change:1.42, high:2.90, low:2.78, volume:520000 },
-  ]);
-});
-
-// Withdraw endpoints
-app.post('/api/withdraw', auth, async (req, res) => {
-  const { method, amount, address } = req.body;
-  if (!method || !amount || amount <= 0) return res.status(400).json({ error: 'Invalid request' });
-  if (amount > (USER.balance || 0)) return res.status(400).json({ error: 'Insufficient balance' });
-  
-  await db.execute('UPDATE users SET balance = balance - ? WHERE id = ?', [amount, req.user.id]);
-  await db.execute(
-    'INSERT INTO deposits (user_id,method,amount,voucher_url,status) VALUES (?,?,?,?,?)',
-    [req.user.id, method + ' (Withdraw)', amount, address || '', 'pending']
-  );
-  
-  const [u] = await db.execute('SELECT balance,frozen,equity FROM users WHERE id=?', [req.user.id]);
-  const bal = u[0].balance;
-  await db.execute(
-    'INSERT INTO flow_records (user_id,asset_type,operation_type,symbol,amount,balance,available) VALUES (?,?,?,?,?,?,?)',
-    [req.user.id, 'System', 'Withdraw', method, -amount, bal, bal]
-  );
-  
-  res.json({ ok: true });
-});
-
-app.get('/api/withdraws', auth, async (req, res) => {
-  const [rows] = await db.execute(
-    "SELECT * FROM deposits WHERE user_id=? AND method LIKE '%Withdraw%' ORDER BY id DESC",
-    [req.user.id]
-  );
-  res.json(rows);
 });

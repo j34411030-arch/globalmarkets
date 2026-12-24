@@ -16,7 +16,7 @@ const pool = mysql.createPool({
 async function safeAlter(conn, sql) {
   try { await conn.query(sql); }
   catch (e) {
-    if (!/Duplicate column|already exists|Can't DROP/i.test(e.message)) {
+    if (!/Duplicate column|already exists|Can't DROP|Unknown column/i.test(e.message)) {
       console.warn('migration skip:', e.message);
     }
   }
@@ -34,15 +34,30 @@ async function initializeDatabase() {
     });
     await conn.query(fs.readFileSync(schemaPath, 'utf8'));
 
-    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN role ENUM('master_admin','admin','co_admin','user') DEFAULT 'user'`);
-    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN balance DECIMAL(20,6) DEFAULT 0`);
-    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN frozen  DECIMAL(20,6) DEFAULT 0`);
-    await safeAlter(conn, `ALTER TABLE users  ADD COLUMN equity  DECIMAL(20,6) DEFAULT 0`);
+    // Core columns
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN role ENUM('master_admin','admin','co_admin','user') DEFAULT 'user'`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN balance DECIMAL(20,6) DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN frozen  DECIMAL(20,6) DEFAULT 0`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN equity  DECIMAL(20,6) DEFAULT 0`);
+
+    // Fix column types
     await safeAlter(conn, `ALTER TABLE deposits MODIFY voucher_url LONGTEXT`);
     await safeAlter(conn, `ALTER TABLE deposits MODIFY amount DECIMAL(20,6) NOT NULL DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE deposits MODIFY user_id INT NOT NULL`);
+
+    // NXCT + profit control
     await safeAlter(conn, `ALTER TABLE users ADD COLUMN nxct_balance DECIMAL(20,6) DEFAULT 0`);
     await safeAlter(conn, `ALTER TABLE users ADD COLUMN always_profit TINYINT(1) DEFAULT 0`);
+
+    // Profile fields
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN full_name VARCHAR(100) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN phone VARCHAR(20) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN country VARCHAR(50) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN id_type VARCHAR(20) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN id_full_name VARCHAR(100) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN id_number VARCHAR(50) DEFAULT ''`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN identity_status VARCHAR(20) DEFAULT 'none'`);
+    await safeAlter(conn, `ALTER TABLE users ADD COLUMN trading_password VARCHAR(255) DEFAULT ''`);
 
     await conn.end();
     console.log('✅ Database tables + columns ensured');

@@ -189,6 +189,15 @@ function sendChat() {
 
 function delChat(id) { if (socket) socket.emit('chat:delete', id); }
 
+async function promoteUser(id, role) {
+  if (!isMaster()) return toast('Only master_admin can promote users');
+  const r = await api('/api/admin/promote/' + id, { method: 'PUT', body: { role } });
+  if (r.error) return toast(r.error);
+  toast(`User promoted to ${role}`);
+  // Reload admin panel if on it
+  if (typeof loadAll === 'function') loadAll();
+}
+
 /* ============ BOOT ============ */
 document.addEventListener('DOMContentLoaded', () => {
   renderNav();      // rebuilds nav with valid markup (div.nav-item > div.dropdown)

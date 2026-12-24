@@ -32,9 +32,10 @@ function isAdmin() { return USER && ['master_admin','admin','co_admin'].includes
 function isMaster() { return USER && USER.role === 'master_admin'; }
 function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-/* ============ NAV BUILDER (valid markup — no nested <a>) ============ */
+/* ============ NAV BUILDER ============ */
 const NAV_MENU = {
   contract: [
+    { href:'/home.html',           icon:'icon-fx',    glyph:'🏠', title:'Home',            desc:'Return to landing page' },
     { href:'/trade.html?cat=forex',  icon:'icon-fx',    glyph:'💲', title:'FX',              desc:'Started the blockchain revolution with scarcity and store of value.' },
     { href:'/trade.html?cat=metal',  icon:'icon-metal', glyph:'🥇', title:'Precious Metals', desc:'Started the blockchain revolution with scarcity and store of value.' },
     { href:'/trade.html?cat=oil',    icon:'icon-energy',glyph:'🛢️', title:'Energy',          desc:'High growth potential, the premier destination for capital appreciation.' },
@@ -65,13 +66,13 @@ function renderNav() {
   const nav = document.querySelector('nav');
   if (!nav) return;
   nav.innerHTML =
-    '<a href="/">Market</a>' +
+    '<a href="/home.html">Market</a>' +
     `<div class="nav-item"><span class="nav-label">Contract Trading ▾</span>${buildDropdown(NAV_MENU.contract)}</div>` +
     `<div class="nav-item"><span class="nav-label">Finance ▾</span>${buildDropdown(NAV_MENU.finance)}</div>` +
     `<div class="nav-item"><span class="nav-label">Assets ▾</span>${buildDropdown(NAV_MENU.assets)}</div>`;
 }
 
-/* ============ HEADER ============ */
+/* ============ HEADER (with profile dropdown) ============ */
 function renderHeader() {
   const navRight = document.querySelector('.nav-right');
   if (!navRight) { setTimeout(renderHeader, 500); return; }
@@ -80,12 +81,17 @@ function renderHeader() {
     navRight.innerHTML = `
       <div class="user-menu" id="userMenu">
         <div class="avatar" style="cursor:pointer" onclick="document.getElementById('userMenu').classList.toggle('open')"></div>
-        <div class="drop">
+        <div class="drop" style="min-width:220px">
           ${adminLink}
+          <a href="/profile.html#password">🔐 Change Password</a>
+          <a href="/profile.html#trading">🛡️ Change Trading Password</a>
+          <a href="/profile.html#personal">👤 Personal Information</a>
+          <a href="/profile.html#identity">🪪 Identity Verification</a>
+          <a href="/profile.html#payment">💳 Payment Methods</a>
           <a href="/assets.html">💼 Account Assets</a>
           <a href="/deposit.html">💰 Deposit</a>
           <a href="/futures.html">📊 Futures</a>
-          <a onclick="logout()">🚪 Logout</a>
+          <a onclick="logout()" style="border-top:1px solid #eee;margin-top:4px">🚪 Exit</a>
         </div>
       </div>
       <span>${USER.username} <small style="color:#888;font-size:11px">(${USER.role || 'user'})</small></span>`;
@@ -109,7 +115,6 @@ async function refreshUser() {
     if (u && u.id) {
       USER = u;
       localStorage.setItem('user', JSON.stringify(u));
-      // Update funds display on trade page if present
       const fundsEl = document.getElementById('funds');
       if (fundsEl) fundsEl.textContent = '$' + Number(u.balance || 0).toFixed(2);
     } else {

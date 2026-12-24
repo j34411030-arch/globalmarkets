@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Home</title>
+<link rel="stylesheet" href="/css/style.css?v=11">
+<style>
+.hero{background:#f7d718;min-height:calc(100vh - 52px);position:relative;overflow:hidden;display:flex;align-items:center}
+.skyline{position:absolute;bottom:0;left:0;right:0;height:60%;opacity:.25}
+.skyline svg{width:100%;height:100%}
+.hero-content{position:relative;z-index:2;max-width:1280px;margin:0 auto;padding:60px 40px;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;width:100%}
+.hero-text h1{font-size:48px;font-weight:800;color:#111;line-height:1.15;margin-bottom:24px}
+.hero-text p{font-size:18px;color:#333;margin-bottom:32px}
+.hero-btn{display:inline-block;padding:18px 48px;background:#111;color:#fff;border-radius:40px;font-size:18px;font-weight:600;text-decoration:none;transition:transform .2s}
+.hero-btn:hover{transform:scale(1.05)}
+.phone-mockup{position:relative;margin:0 auto;max-width:320px}
+.phone-frame{background:#111;border-radius:40px;padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.phone-screen{background:#fff;border-radius:30px;overflow:hidden;aspect-ratio:9/19}
+.phone-screen iframe{width:100%;height:100%;border:none}
+.phone-notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:120px;height:24px;background:#111;border-radius:12px;z-index:3}
+@media(max-width:900px){.hero-content{grid-template-columns:1fr;text-align:center}.hero-text h1{font-size:32px}.phone-mockup{max-width:260px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/home.html'">▲ GlobalMarkets</div>
+  <nav></nav>
+  <div class="nav-right"></div>
+</header>
+
+<section class="hero">
+  <div class="skyline">
+    <svg viewBox="0 0 1200 500" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#111" d="M0,500 L0,380 L40,380 L40,320 L60,320 L60,280 L80,280 L80,320 L100,320 L100,380 L140,380 L140,300 L160,300 L160,260 L180,260 L180,220 L200,220 L200,260 L220,260 L220,300 L240,300 L240,380 L280,380 L280,280 L300,280 L300,240 L320,240 L320,200 L340,200 L340,160 L360,160 L360,120 L380,120 L380,80 L400,80 L400,40 L420,40 L420,80 L440,80 L440,120 L460,120 L460,160 L480,160 L480,200 L500,200 L500,240 L520,240 L520,280 L540,280 L540,380 L580,380 L580,320 L600,320 L600,280 L620,280 L620,240 L640,240 L640,200 L660,200 L660,160 L680,160 L680,120 L700,120 L700,80 L720,80 L720,40 L740,40 L740,0 L760,0 L760,40 L780,40 L780,80 L800,80 L800,120 L820,120 L820,160 L840,160 L840,200 L860,200 L860,240 L880,240 L880,280 L900,280 L900,320 L920,320 L920,380 L960,380 L960,340 L980,340 L980,300 L1000,300 L1000,260 L1020,260 L1020,220 L1040,220 L1040,260 L1060,260 L1060,300 L1080,300 L1080,340 L1100,340 L1100,380 L1140,380 L1140,360 L1160,360 L1160,340 L1180,340 L1180,360 L1200,360 L1200,500 Z"/>
+    </svg>
+  </div>
+  <div class="hero-content">
+    <div class="hero-text">
+      <h1>Precise data leads the way<br>enjoy intelligent global forex trading.</h1>
+      <a href="/trade.html?sym=AUDJPY" class="hero-btn">Start Trading</a>
+    </div>
+    <div class="phone-mockup">
+      <div class="phone-notch"></div>
+      <div class="phone-frame">
+        <div class="phone-screen">
+          <div style="padding:20px 16px;font-family:monospace">
+            <div style="font-size:11px;color:#888;margin-bottom:4px">AUDJPY</div>
+            <div style="font-size:28px;font-weight:700;color:#0ecb81">104.78</div>
+            <div style="font-size:11px;color:#0ecb81;margin-bottom:16px">▲ +0.55 (+0.53%)</div>
+            <div style="height:120px;background:linear-gradient(180deg,rgba(14,203,129,.2),transparent);border-radius:8px;position:relative;margin-bottom:16px">
+              <svg viewBox="0 0 200 120" style="width:100%;height:100%">
+                <polyline fill="none" stroke="#0ecb81" stroke-width="2" points="0,80 20,70 40,75 60,60 80,65 100,50 120,55 140,40 160,45 180,30 200,35"/>
+              </svg>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:16px">
+              <button style="flex:1;padding:10px;background:#0ecb81;color:#fff;border:none;border-radius:6px;font-weight:600">Buy</button>
+              <button style="flex:1;padding:10px;background:#ea3943;color:#fff;border:none;border-radius:6px;font-weight:600">Sell</button>
+            </div>
+            <div style="font-size:11px;color:#888;border-top:1px solid #eee;padding-top:10px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Bid</span><b>104.77</b></div>
+              <div style="display:flex;justify-content:space-between"><span>Ask</span><b>104.79</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Currency Indices Section -->
+<section style="padding:60px 40px;max-width:1280px;margin:0 auto">
+  <h2 style="font-size:32px;font-weight:700;margin-bottom:32px">Currency Indices</h2>
+  <div id="currencyGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:0">
+    <div style="text-align:center;color:#888;padding:40px">Loading…</div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer style="background:#000;color:#fff;padding:60px 40px 30px">
+  <div style="max-width:1280px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:30px;border-bottom:1px solid #333;margin-bottom:40px;flex-wrap:wrap;gap:20px">
+      <div style="font-size:22px;font-weight:800;color:#00a651">▲ IC Markets Global</div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <span style="color:#888;font-size:14px">Mobile Terminal</span>
+        <button style="padding:10px 20px;background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;cursor:pointer">🍎 iOS</button>
+        <button style="padding:10px 20px;background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;cursor:pointer">🤖 Android</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:30px;margin-bottom:40px">
+      <div>
+        <h4 style="margin-bottom:16px;font-size:16px">About Us</h4>
+        <a href="#" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">About Us</a>
+        <a href="#" style="display:block;color:#ccc;font-size:14px">Contact Us</a>
+      </div>
+      <div>
+        <h4 style="margin-bottom:16px;font-size:16px">Product</h4>
+        <a href="#" style="display:block;color:#ccc;font-size:14px">Explanation</a>
+      </div>
+      <div>
+        <h4 style="margin-bottom:16px;font-size:16px">Assets</h4>
+        <a href="/deposit.html" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">Deposit</a>
+        <a href="/withdraw.html" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">Withdraw</a>
+        <a href="/futures.html" style="display:block;color:#ccc;font-size:14px">Order List</a>
+      </div>
+      <div>
+        <h4 style="margin-bottom:16px;font-size:16px">Service</h4>
+        <a href="#" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">User Agreement</a>
+        <a href="#" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">Privacy Policy</a>
+        <a href="#" style="display:block;color:#ccc;margin-bottom:10px;font-size:14px">Legal Responsibility</a>
+        <a href="#" style="display:block;color:#ccc;font-size:14px">Anti-Money Laundering Policy</a>
+      </div>
+      <div>
+        <h4 style="margin-bottom:16px;font-size:16px">👤 Contact</h4>
+        <p style="color:#ccc;font-size:13px;line-height:1.6;margin-bottom:16px">We welcome any inquiries, suggestions, and feedback. Our working hours are Monday to Sunday 00:00 - 23:59 (UTC-4)</p>
+        <div style="margin-bottom:12px"><b style="color:#fff">✉ Email</b><br><span style="color:#ccc;font-size:13px">support@ictradeus.com</span></div>
+        <div><b style="color:#fff">📍 Group Address</b><br><span style="color:#ccc;font-size:13px">Manhattan, New York, NY, USA</span></div>
+      </div>
+    </div>
+    <div style="border-top:1px solid #333;padding-top:24px;color:#888;font-size:12px;line-height:1.7">
+      IC Markets Global is an Australian online forex and CFD broker that provides traders with access to global financial markets. Founded in 2007, the company is regulated by the Australian Securities and Investments Commission (ASIC) and the Cyprus Securities and Exchange Commission (CySEC). IC Markets offers over 2,250 CFDs, 61 currency pairs, 24 commodities, over 2,100 stocks, 25 indices, 9 bonds, 21 cryptocurrencies, and 4 futures contracts through advanced trading platforms.
+    </div>
+  </div>
+</footer>
+
+<script src="/js/app.js"></script>
+<script src="/js/market.js"></script>
+<script>
+// Load currency indices
+async function loadCurrencies(){
+  const items = await loadMarket('forex');
+  const grid = document.getElementById('currencyGrid');
+  if(!items.length){ grid.innerHTML='<div style="color:#888">No data</div>'; return; }
+  // Show in 2-column layout
+  let html = '';
+  for(let i=0;i<items.length;i+=2){
+    const a=items[i], b=items[i+1];
+    html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 0;border-bottom:1px solid #eee">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:32px;height:32px;border-radius:50%;background:#f3f3f3;display:flex;align-items:center;justify-content:center;font-size:18px">${a.f}</div>
+        <span style="color:#666;font-size:14px">${a.c}</span>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:20px;font-weight:600;color:#111">${a.p.toFixed(a.d)}</div>
+        <div style="font-size:13px;color:#0ecb81">${a.chg>=0?'+':''}${a.chg.toFixed(2)}%</div>
+      </div>
+    </div>`;
+    if(b){
+      html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:20px 0;border-bottom:1px solid #eee">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="width:32px;height:32px;border-radius:50%;background:#f3f3f3;display:flex;align-items:center;justify-content:center;font-size:18px">${b.f}</div>
+          <span style="color:#666;font-size:14px">${b.c}</span>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:20px;font-weight:600;color:#111">${b.p.toFixed(b.d)}</div>
+          <div style="font-size:13px;color:#0ecb81">${b.chg>=0?'+':''}${b.chg.toFixed(2)}%</div>
+        </div>
+      </div>`;
+    }
+  }
+  grid.innerHTML = html;
+}
+loadCurrencies();
+</script>
+</body>
+</html>

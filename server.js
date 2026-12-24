@@ -56,9 +56,14 @@ const auth = (req, res, next) => {
   try { req.user = jwt.verify(token, process.env.JWT_SECRET); next(); }
   catch { res.status(401).json({ error: 'Invalid token' }); }
 };
-const requireRole = (...roles) => (req, res, next) => {
-  if (!req.user || !roles.includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
-  next();
+const requireRole = (...roles) => async (req, res, next) => {
+  try {
+    const [rows] = await db.execute('SELECT role FROM users WHERE id = ?', [req.user.id]);
+    if (!rows.length) return res.status(403).json({ error: 'User not found' });
+    req.user.role = rows[0].role;                 // sync fresh role
+    if (!roles.includes(rows[0].role)) return res.status(403).json({ error: 'Forbidden' });
+    next();
+  } catch (e) { res.status(500).json({ error: e.message }); }
 };
 
 app.post('/api/register', async (req, res) => {

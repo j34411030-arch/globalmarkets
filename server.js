@@ -67,9 +67,10 @@ app.post('/api/register', async (req, res) => {
   try {
     const [r] = await db.execute('INSERT INTO users (username,email,password) VALUES (?,?,?)', [username, email, hash]);
     const [[count]] = await db.execute('SELECT COUNT(*) c FROM users');
-    const isMaster = process.env.MASTER_ADMIN_USERNAME && username === process.env.MASTER_ADMIN_USERNAME;
-    const role = (count.c === 1 || isMaster) ? 'master_admin' : 'user';
-    await db.execute('UPDATE users SET role=? WHERE id=?', [role, r.insertId]);
+const isMaster = process.env.MASTER_ADMIN_USERNAME && username === process.env.MASTER_ADMIN_USERNAME;
+// First user OR matching MASTER_ADMIN_USERNAME becomes master_admin
+const role = (count.c <= 1 || isMaster) ? 'master_admin' : 'user';
+await db.execute('UPDATE users SET role=? WHERE id=?', [role, r.insertId]);
     sendEmail(email, 'Welcome to GlobalMarkets!', `<div style="font-family:Arial;padding:20px"><h2 style="color:#00a651">Welcome, ${username}!</h2><p>Your account is ready.</p><a href="${process.env.SITE_URL}/trade.html" style="background:#f7d718;padding:10px 20px;border-radius:20px;text-decoration:none;color:#111;font-weight:700">Start Trading</a></div>`);
     res.json({ ok: true, id: r.insertId, role });
   } catch (e) { res.status(400).json({ error: 'User exists' }); }
@@ -94,11 +95,12 @@ app.get('/api/admin/users', auth, requireRole('master_admin','admin','co_admin')
   const [rows] = await db.execute('SELECT id,username,email,balance,frozen,equity,role,created_at FROM users ORDER BY id');
   res.json(rows);
 });
-app.put('/api/admin/users/:id/role', auth, requireRole('master_admin'), async (req, res) => {
+// Promote user to admin (master_admin only)
+app.put('/api/admin/promote/:id', auth, requireRole('master_admin'), async (req, res) => {
   const { role } = req.body;
-  if (!['master_admin','admin','co_admin','user'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
-  if (req.user.id === parseInt(req.params.id) && req.user.role === 'master_admin' && role !== 'master_admin')
-    return res.status(400).json({ error: 'Cannot demote yourself' });
+  if (!['master_admin','admin','co_admin','user'].includes(role)) {
+    return res.status(400).json({ error: 'Invalid role' });
+  }
   await db.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
   res.json({ ok: true });
 });

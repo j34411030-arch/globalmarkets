@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlobalMarkets — Profile</title>
+<link rel="stylesheet" href="/css/style.css?v=11">
+<style>
+.profile-wrap{max-width:700px;margin:40px auto;padding:32px;background:#fff;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.profile-wrap h2{margin-bottom:24px;font-size:24px}
+.profile-wrap .section{margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid #eee}
+.profile-wrap .section:last-child{border-bottom:none}
+.profile-wrap .section h3{font-size:18px;margin-bottom:16px;color:#111}
+.profile-wrap .field{margin-bottom:18px;position:relative}
+.profile-wrap .field label{display:block;font-size:14px;color:#333;margin-bottom:8px}
+.profile-wrap .field label .req{color:#ea3943}
+.profile-wrap .field input,.profile-wrap .field select{width:100%;padding:12px 14px;border:1px solid #ddd;border-radius:6px;font-size:14px;outline:none;transition:border .2s;background:#fff}
+.profile-wrap .field input:focus,.profile-wrap .field select:focus{border-color:#f7d718}
+.profile-wrap .field .dropdown-list{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #ddd;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.1);z-index:10;display:none;max-height:200px;overflow-y:auto}
+.profile-wrap .field .dropdown-list.open{display:block}
+.profile-wrap .field .dropdown-list div{padding:12px 14px;cursor:pointer;font-size:14px}
+.profile-wrap .field .dropdown-list div:hover{background:#f7f7f7}
+.profile-wrap .field .dropdown-list div.selected{background:#fff9e6;color:#111;font-weight:600}
+.profile-wrap .btn-row{display:flex;justify-content:flex-end;margin-top:24px}
+.profile-wrap .continue-btn{padding:12px 32px;background:#f7d718;border:none;border-radius:30px;font-size:15px;font-weight:600;color:#111;cursor:pointer}
+.profile-wrap .continue-btn:hover{background:#e6c700}
+.profile-wrap .success-msg{background:#e8f5e9;color:#2e7d32;padding:12px 16px;border-radius:8px;margin-top:16px;display:none}
+.profile-wrap .info-box{background:#f7f7f7;border-radius:8px;padding:16px;margin-bottom:16px}
+.profile-wrap .info-box .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee}
+.profile-wrap .info-box .row:last-child{border-bottom:none}
+.profile-wrap .info-box .row span:first-child{color:#888}
+.profile-wrap .info-box .row span:last-child{font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" onclick="location.href='/home.html'">▲ GlobalMarkets</div>
+  <nav></nav>
+  <div class="nav-right"></div>
+</header>
+
+<div class="profile-wrap">
+  <h2 id="pageTitle">Identity Verification</h2>
+
+  <!-- Personal Information -->
+  <div class="section" id="sec-personal">
+    <h3>Personal Information</h3>
+    <div class="info-box">
+      <div class="row"><span>Username</span><span id="infoUsername">—</span></div>
+      <div class="row"><span>Email</span><span id="infoEmail">—</span></div>
+      <div class="row"><span>Role</span><span id="infoRole">—</span></div>
+      <div class="row"><span>Member Since</span><span id="infoJoined">—</span></div>
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> Full Name</label>
+      <input type="text" id="fullName" placeholder="Enter your legal name">
+    </div>
+    <div class="field">
+      <label>Phone Number</label>
+      <input type="tel" id="phone" placeholder="Enter phone number">
+    </div>
+    <div class="field">
+      <label>Country</label>
+      <input type="text" id="country" placeholder="Enter country">
+    </div>
+    <div class="btn-row"><button class="continue-btn" onclick="savePersonal()">Save</button></div>
+    <div class="success-msg" id="personalSuccess">✅ Personal information saved</div>
+  </div>
+
+  <!-- Identity Verification -->
+  <div class="section" id="sec-identity">
+    <h3>Identity Verification</h3>
+    <div class="field">
+      <label><span class="req">*</span> ID Type</label>
+      <input type="text" id="idTypeDisplay" placeholder="Select ID type" readonly onclick="toggleIdDropdown()" style="cursor:pointer">
+      <div class="dropdown-list" id="idTypeDropdown">
+        <div onclick="selectIdType('National ID')">National ID</div>
+        <div onclick="selectIdType('Driver\'s license')">Driver's license</div>
+        <div onclick="selectIdType('Passport')">Passport</div>
+      </div>
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> Full Name</label>
+      <input type="text" id="idFullName" placeholder="Enter your legal name">
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> ID Number</label>
+      <input type="text" id="idNumber" placeholder="Enter your ID number">
+    </div>
+    <div class="btn-row"><button class="continue-btn" onclick="saveIdentity()">Continue</button></div>
+    <div class="success-msg" id="identitySuccess">✅ Identity verification submitted</div>
+  </div>
+
+  <!-- Change Password -->
+  <div class="section" id="sec-password">
+    <h3>Change Password</h3>
+    <div class="field">
+      <label><span class="req">*</span> Current Password</label>
+      <input type="password" id="curPwd" placeholder="Enter current password">
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> New Password</label>
+      <input type="password" id="newPwd" placeholder="Enter new password">
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> Confirm New Password</label>
+      <input type="password" id="confPwd" placeholder="Confirm new password">
+    </div>
+    <div class="btn-row"><button class="continue-btn" onclick="changePassword()">Update Password</button></div>
+    <div class="success-msg" id="pwdSuccess">✅ Password updated</div>
+  </div>
+
+  <!-- Change Trading Password -->
+  <div class="section" id="sec-trading">
+    <h3>Change Trading Password</h3>
+    <div class="field">
+      <label><span class="req">*</span> Current Trading Password</label>
+      <input type="password" id="curTradePwd" placeholder="Enter current trading password">
+    </div>
+    <div class="field">
+      <label><span class="req">*</span> New Trading Password</label>
+      <input type="password" id="newTradePwd" placeholder="Enter new trading password">
+    </div>
+    <div class="btn-row"><button class="continue-btn" onclick="changeTradingPassword()">Update</button></div>
+    <div class="success-msg" id="tradePwdSuccess">✅ Trading password updated</div>
+  </div>
+
+  <!-- Payment Methods -->
+  <div class="section" id="sec-payment">
+    <h3>Payment Methods</h3>
+    <div class="info-box">
+      <div class="row"><span>Linked Methods</span><span id="paymentCount">0</span></div>
+    </div>
+    <p style="color:#888;font-size:14px">Manage your deposit and withdrawal payment methods here.</p>
+    <div class="btn-row">
+      <button class="continue-btn" onclick="location.href='/deposit.html'">Add Payment Method</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+if(!requireAuth()){setTimeout(()=>location.href='/login.html',500);}
+
+// Handle hash navigation
+const hash = location.hash.replace('#','') || 'identity';
+document.querySelectorAll('.section').forEach(s=>s.style.display='none');
+const target = document.getElementById('sec-'+hash);
+if(target) target.style.display='block';
+else document.getElementById('sec-identity').style.display='block';
+
+// Set page title based on section
+const titles = {personal:'Personal Information', identity:'Identity Verification', password:'Change Password', trading:'Change Trading Password', payment:'Payment Methods'};
+document.getElementById('pageTitle').textContent = titles[hash] || 'Identity Verification';
+
+// Load user info
+async function loadProfile(){
+  const u = await api('/api/me');
+  if(u){
+    document.getElementById('infoUsername').textContent = u.username;
+    document.getElementById('infoEmail').textContent = u.email || '—';
+    document.getElementById('infoRole').textContent = u.role || 'user';
+    document.getElementById('infoJoined').textContent = new Date().toLocaleDateString();
+    if(u.full_name) document.getElementById('fullName').value = u.full_name;
+    if(u.phone) document.getElementById('phone').value = u.phone;
+    if(u.country) document.getElementById('country').value = u.country;
+    if(u.id_type){
+      document.getElementById('idTypeDisplay').value = u.id_type;
+      document.querySelectorAll('#idTypeDropdown div').forEach(d=>{
+        d.classList.toggle('selected', d.textContent === u.id_type);
+      });
+    }
+    if(u.id_full_name) document.getElementById('idFullName').value = u.id_full_name;
+    if(u.id_number) document.getElementById('idNumber').value = u.id_number;
+  }
+}
+loadProfile();
+
+// ID Type dropdown
+function toggleIdDropdown(){
+  document.getElementById('idTypeDropdown').classList.toggle('open');
+}
+function selectIdType(type){
+  document.getElementById('idTypeDisplay').value = type;
+  document.querySelectorAll('#idTypeDropdown div').forEach(d=>{
+    d.classList.toggle('selected', d.textContent === type);
+  });
+  document.getElementById('idTypeDropdown').classList.remove('open');
+}
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#idTypeDisplay') && !e.target.closest('#idTypeDropdown')){
+    document.getElementById('idTypeDropdown').classList.remove('open');
+  }
+});
+
+// Save functions
+async function savePersonal(){
+  const full_name = document.getElementById('fullName').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const country = document.getElementById('country').value.trim();
+  if(!full_name) return toast('Full name required');
+  const r = await api('/api/profile/personal', {method:'POST', body:{full_name, phone, country}});
+  if(r.error) return toast(r.error);
+  document.getElementById('personalSuccess').style.display='block';
+  setTimeout(()=>document.getElementById('personalSuccess').style.display='none', 3000);
+  toast('Personal info saved');
+}
+
+async function saveIdentity(){
+  const id_type = document.getElementById('idTypeDisplay').value;
+  const id_full_name = document.getElementById('idFullName').value.trim();
+  const id_number = document.getElementById('idNumber').value.trim();
+  if(!id_type) return toast('Select ID type');
+  if(!id_full_name) return toast('Full name required');
+  if(!id_number) return toast('ID number required');
+  const r = await api('/api/profile/identity', {method:'POST', body:{id_type, id_full_name, id_number}});
+  if(r.error) return toast(r.error);
+  document.getElementById('identitySuccess').style.display='block';
+  setTimeout(()=>document.getElementById('identitySuccess').style.display='none', 3000);
+  toast('Identity verification submitted');
+}
+
+async function changePassword(){
+  const cur = document.getElementById('curPwd').value;
+  const nw = document.getElementById('newPwd').value;
+  const conf = document.getElementById('confPwd').value;
+  if(!cur||!nw||!conf) return toast('Fill all fields');
+  if(nw !== conf) return toast('Passwords do not match');
+  const r = await api('/api/profile/password', {method:'POST', body:{current:cur, new:nw}});
+  if(r.error) return toast(r.error);
+  document.getElementById('pwdSuccess').style.display='block';
+  setTimeout(()=>document.getElementById('pwdSuccess').style.display='none', 3000);
+  toast('Password updated');
+}
+
+async function changeTradingPassword(){
+  const cur = document.getElementById('curTradePwd').value;
+  const nw = document.getElementById('newTradePwd').value;
+  if(!cur||!nw) return toast('Fill all fields');
+  const r = await api('/api/profile/trading-password', {method:'POST', body:{current:cur, new:nw}});
+  if(r.error) return toast(r.error);
+  document.getElementById('tradePwdSuccess').style.display='block';
+  setTimeout(()=>document.getElementById('tradePwdSuccess').style.display='none', 3000);
+  toast('Trading password updated');
+}
+</script>
+</body>
+</html>

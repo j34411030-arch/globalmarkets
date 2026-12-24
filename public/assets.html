@@ -70,17 +70,37 @@
 <script>
 async function loadAll(){
   if(!requireAuth())return;
-  const u=await api('/api/me');
-  document.getElementById('vBal').textContent=(u.balance||0).toFixed(2);
-  document.getElementById('vAvail').textContent=((u.balance||0)-(u.frozen||0)).toFixed(2);
-  document.getElementById('vEq').textContent=(u.equity||0).toFixed(2);
-  document.getElementById('vFr').textContent=(u.frozen||0).toFixed(2);
-  const flows=await api('/api/flow');
-  const tb=document.getElementById('flowBody');
-  if(!flows.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:#999">No Data</td></tr>';return;}
-  tb.innerHTML=flows.map(f=>`<tr><td>${f.asset_type}</td><td>${f.operation_type}</td><td>${f.symbol||''}</td><td>${f.amount}</td><td>${f.balance}</td><td>${f.available}</td><td>${f.frozen}</td><td>${f.equity}</td><td>${f.used_margin}</td><td>${new Date(f.created_at).toLocaleString()}</td><td>👁 Details</td></tr>`).join('');
-  toast('Refresh successful');
-}
+  try {
+    const u=await api('/api/me');
+    // ✅ MySQL DECIMAL returns strings, convert to numbers
+    const bal=Number(u.balance||0);
+    const frz=Number(u.frozen||0);
+    const eq=Number(u.equity||0);
+    document.getElementById('vBal').textContent=bal.toFixed(2);
+    document.getElementById('vAvail').textContent=(bal-frz).toFixed(2);
+    document.getElementById('vEq').textContent=eq.toFixed(2);
+    document.getElementById('vFr').textContent=frz.toFixed(2);
+    const flows=await api('/api/flow');
+    const tb=document.getElementById('flowBody');
+    if(!flows||!flows.length){tb.innerHTML='<tr><td colspan="11" style="text-align:center;color:#999">No Data</td></tr>';return;}
+    tb.innerHTML=flows.map(f=>`<tr>
+      <td>${f.asset_type}</td>
+      <td>${f.operation_type}</td>
+      <td>${f.symbol||''}</td>
+      <td>${Number(f.amount||0).toFixed(2)}</td>
+      <td>${Number(f.balance||0).toFixed(2)}</td>
+      <td>${Number(f.available||0).toFixed(2)}</td>
+      <td>${Number(f.frozen||0).toFixed(2)}</td>
+      <td>${Number(f.equity||0).toFixed(2)}</td>
+      <td>${Number(f.used_margin||0).toFixed(2)}</td>
+      <td>${new Date(f.created_at).toLocaleString()}</td>
+      <td>👁 Details</td>
+    </tr>`).join('');
+    toast('Refresh successful');
+  } catch(e) {
+    console.error('Failed to load assets:', e);
+    toast('Failed to load: '+e.message);
+  }
 loadAll();
 </script>
 </body>
